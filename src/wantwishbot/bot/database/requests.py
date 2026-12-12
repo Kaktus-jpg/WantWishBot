@@ -1,0 +1,464 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sqlalchemy import and_, delete, func, select
+from sqlalchemy.orm import selectinload
+
+from wantwishbot.bot.database.engine import async_session
+from wantwishbot.bot.database.models import (
+    Friendship,
+    SharedWishlistAccess,
+    User,
+    Wish,
+    Wishlist,
+    WishlistItem,
+)
+
+
+@dataclass(slots=True)
+class ProfileStats:
+    wishlists_count: int
+    wishes_count: int
+    fulfilled_count: int
+    friends_count: int
+    reserved_count: int
+
+
+@dataclass(slots=True)
+class DbStats:
+    users: int
+    wishlists: int
+    wishes: int
+    fulfilled: int
+    reservations: int
+    friendships: int
+    shared_views: int
+
+
+# ==============================================================================
+# Users
+# ==============================================================================
+async def upsert_user(
+    tg_id: int,
+    first_name: str,
+    last_name: str | None = None,
+    username: str | None = None,
+) -> User:
+    async with async_session() as session:
+        result = await session.execute(select(User).where(User.tg_id == tg_id))
+        user = result.scalar_one_or_none()
+        if user is None:
+            user = User(
+                tg_id=tg_id,
+                first_name=first_name,
+                last_name=last_name,
+                username=username,
+            )
+            session.add(user)
+        else:
+            user.first_name = first_name
+            user.last_name = last_name
+            user.username = username
+        await session.commit()
+        await session.refresh(user)
+        return user
+
+
+async def get_user_by_tg_id(tg_id: int) -> User | None:
+    async with async_session() as session:
+        result = await session.execute(select(User).where(User.tg_id == tg_id))
+        return result.scalar_one_or_none()
+
+
+async def get_user_by_id(user_id: int) -> User | None:
+    async with async_session() as session:
+        result = await session.execute(select(User).where(User.id == user_id))
+        return result.scalar_one_or_none()
+
+
+async def get_user_by_friend_code(code: str) -> User | None:
+    async with async_session() as session:
+        result = await session.execute(select(User).where(User.friend_code == code))
+        return result.scalar_one_or_none()
+
+
+async def get_all_user_tg_ids() -> list[int]:
+    async with async_session() as session:
+        result = await session.execute(select(User.tg_id))
+        return list(result.scalars().all())
+
+
+async def get_profile_stats(user_id: int) -> ProfileStats:
+    async with async_session() as session:
+        wl_cnt = await session.scalar(
+            select(func.count(Wishlist.id)).where(Wishlist.owner_id == user_id)
+        )
+        w_cnt = await session.scalar(
+            select(func.count(Wish.id)).where(Wish.owner_id == user_id)
+        )
+        f_cnt = await session.scalar(
+            select(func.count(Wish.id)).where(
+                and_(Wish.owner_id == user_id, Wish.is_fulfilled.is_(True))
+            )
+        )
+        fr_cnt = await session.scalar(
+            select(func.count(Friendship.id)).where(Friendship.user_id == user_id)
+        )
+        res_cnt = await session.scalar(
+            select(func.count(Wish.id)).where(Wish.reserved_by_user_id == user_id)
+        )
+        return ProfileStats(
+            wishlists_count=wl_cnt or 0,
+            wishes_count=w_cnt or 0,
+            fulfilled_count=f_cnt or 0,
+            friends_count=fr_cnt or 0,
+            reserved_count=res_cnt or 0,
+        )
+
+
+# ==============================================================================
+# Wishlists
+# ==============================================================================
+async def create_wishlist(owner_id: int, title: str) -> Wishlist:
+    async with async_session() as session:
+        wl = Wishlist(owner_id=owner_id, title=title)
+        session.add(wl)
+        await session.commit()
+        await session.refresh(wl)
+        return wl
+
+
+async def get_user_wishlists(owner_id: int) -> list[Wishlist]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wishlist)
+            .where(Wishlist.owner_id == owner_id)
+            .order_by(Wishlist.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+
+async def get_wishlist_by_id(wishlist_id: int) -> Wishlist | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wishlist)
+            .options(selectinload(Wishlist.owner))
+            .where(Wishlist.id == wishlist_id)
+        )
+        return result.scalar_one_or_none()
+
+
+async def get_wishlist_by_token(token: str) -> Wishlist | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wishlist)
+            .options(selectinload(Wishlist.owner))
+            .where(Wishlist.share_token == token)
+        )
+        return result.scalar_one_or_none()
+
+
+async def delete_wishlist(wishlist_id: int, owner_id: int) -> Wishlist | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wishlist).where(
+                and_(Wishlist.id == wishlist_id, Wishlist.owner_id == owner_id)
+            )
+        )
+        wl = result.scalar_one_or_none()
+        if wl is None:
+            return None
+        await session.delete(wl)
+        await session.commit()
+        return wl
+
+
+async def get_wishlist_wishes(wishlist_id: int) -> list[Wish]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wish)
+            .join(WishlistItem, WishlistItem.wish_id == Wish.id)
+            .where(WishlistItem.wishlist_id == wishlist_id)
+            .order_by(WishlistItem.added_at.asc())
+        )
+        return list(result.scalars().all())
+
+
+async def add_wish_to_wishlist(wishlist_id: int, wish_id: int) -> bool:
+    async with async_session() as session:
+        existing = await session.scalar(
+            select(WishlistItem.id).where(
+                and_(
+                    WishlistItem.wishlist_id == wishlist_id,
+                    WishlistItem.wish_id == wish_id,
+                )
+            )
+        )
+        if existing is not None:
+            return False
+        session.add(WishlistItem(wishlist_id=wishlist_id, wish_id=wish_id))
+        await session.commit()
+        return True
+
+
+async def remove_wish_from_wishlist(wishlist_id: int, wish_id: int) -> None:
+    async with async_session() as session:
+        await session.execute(
+            delete(WishlistItem).where(
+                and_(
+                    WishlistItem.wishlist_id == wishlist_id,
+                    WishlistItem.wish_id == wish_id,
+                )
+            )
+        )
+        await session.commit()
+
+
+async def get_wishes_not_in_wishlist(owner_id: int, wishlist_id: int) -> list[Wish]:
+    async with async_session() as session:
+        subq = select(WishlistItem.wish_id).where(
+            WishlistItem.wishlist_id == wishlist_id
+        )
+        result = await session.execute(
+            select(Wish)
+            .where(and_(Wish.owner_id == owner_id, Wish.id.not_in(subq)))
+            .order_by(Wish.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+
+# ==============================================================================
+# Wishes
+# ==============================================================================
+async def create_wish(
+    owner_id: int,
+    title: str,
+    photo_file_id: str | None = None,
+    price: str | None = None,
+    description: str | None = None,
+    wishlist_id: int | None = None,
+) -> Wish:
+    async with async_session() as session:
+        wish = Wish(
+            owner_id=owner_id,
+            title=title,
+            photo_file_id=photo_file_id,
+            price=price,
+            description=description,
+        )
+        session.add(wish)
+        await session.flush()
+        if wishlist_id is not None:
+            session.add(WishlistItem(wishlist_id=wishlist_id, wish_id=wish.id))
+        await session.commit()
+        await session.refresh(wish)
+        return wish
+
+
+async def get_user_wishes(owner_id: int) -> list[Wish]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wish)
+            .where(Wish.owner_id == owner_id)
+            .order_by(Wish.is_fulfilled.asc(), Wish.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+
+async def get_wish_by_id(wish_id: int) -> Wish | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wish).options(selectinload(Wish.owner)).where(Wish.id == wish_id)
+        )
+        return result.scalar_one_or_none()
+
+
+async def toggle_wish_fulfilled(wish_id: int, owner_id: int) -> Wish | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wish).where(and_(Wish.id == wish_id, Wish.owner_id == owner_id))
+        )
+        wish = result.scalar_one_or_none()
+        if wish is None:
+            return None
+        wish.is_fulfilled = not wish.is_fulfilled
+        await session.commit()
+        await session.refresh(wish)
+        return wish
+
+
+async def delete_wish(wish_id: int, owner_id: int) -> Wish | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wish).where(and_(Wish.id == wish_id, Wish.owner_id == owner_id))
+        )
+        wish = result.scalar_one_or_none()
+        if wish is None:
+            return None
+        await session.delete(wish)
+        await session.commit()
+        return wish
+
+
+async def reserve_wish(wish_id: int, user_id: int) -> str:
+    """
+    Возвращает код результата:
+    - 'own' — попытка забронировать своё желание
+    - 'not_found' — желание не найдено
+    - 'already_reserved' — уже забронировано кем-то другим
+    - 'reserved' — успешно забронировано
+    - 'unreserved' — бронь снята этим же пользователем
+    """
+    async with async_session() as session:
+        result = await session.execute(select(Wish).where(Wish.id == wish_id))
+        wish = result.scalar_one_or_none()
+        if wish is None:
+            return "not_found"
+        if wish.owner_id == user_id:
+            return "own"
+        if wish.reserved_by_user_id is None:
+            wish.reserved_by_user_id = user_id
+            await session.commit()
+            return "reserved"
+        if wish.reserved_by_user_id == user_id:
+            wish.reserved_by_user_id = None
+            await session.commit()
+            return "unreserved"
+        return "already_reserved"
+
+
+# ==============================================================================
+# Friends & Shared Access
+# ==============================================================================
+async def record_shared_access(viewer_id: int, wishlist_id: int) -> None:
+    async with async_session() as session:
+        exists = await session.scalar(
+            select(SharedWishlistAccess.id).where(
+                and_(
+                    SharedWishlistAccess.viewer_id == viewer_id,
+                    SharedWishlistAccess.wishlist_id == wishlist_id,
+                )
+            )
+        )
+        if exists is None:
+            session.add(
+                SharedWishlistAccess(viewer_id=viewer_id, wishlist_id=wishlist_id)
+            )
+            await session.commit()
+
+
+async def is_friend(user_id: int, friend_id: int) -> bool:
+    async with async_session() as session:
+        exists = await session.scalar(
+            select(Friendship.id).where(
+                and_(Friendship.user_id == user_id, Friendship.friend_id == friend_id)
+            )
+        )
+        return exists is not None
+
+
+async def add_friendship(user_id: int, friend_id: int, mutual: bool = True) -> bool:
+    if user_id == friend_id:
+        return False
+    async with async_session() as session:
+        exists = await session.scalar(
+            select(Friendship.id).where(
+                and_(Friendship.user_id == user_id, Friendship.friend_id == friend_id)
+            )
+        )
+        created = False
+        if exists is None:
+            session.add(Friendship(user_id=user_id, friend_id=friend_id))
+            created = True
+        if mutual:
+            rev = await session.scalar(
+                select(Friendship.id).where(
+                    and_(
+                        Friendship.user_id == friend_id,
+                        Friendship.friend_id == user_id,
+                    )
+                )
+            )
+            if rev is None:
+                session.add(Friendship(user_id=friend_id, friend_id=user_id))
+        await session.commit()
+        return created
+
+
+async def remove_friendship(user_id: int, friend_id: int) -> None:
+    async with async_session() as session:
+        await session.execute(
+            delete(Friendship).where(
+                and_(Friendship.user_id == user_id, Friendship.friend_id == friend_id)
+            )
+        )
+        await session.commit()
+
+
+async def get_friends(user_id: int) -> list[User]:
+    async with async_session() as session:
+        result = await session.execute(
+            select(User)
+            .join(Friendship, Friendship.friend_id == User.id)
+            .where(Friendship.user_id == user_id)
+            .order_by(User.first_name.asc())
+        )
+        return list(result.scalars().all())
+
+
+async def get_shared_wishlists_of_friend(
+    viewer_id: int, friend_id: int
+) -> list[Wishlist]:
+    """Возвращает вишлисты друга, которыми он поделился (к которым viewer уже получил доступ)."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wishlist)
+            .join(
+                SharedWishlistAccess,
+                SharedWishlistAccess.wishlist_id == Wishlist.id,
+            )
+            .where(
+                and_(
+                    SharedWishlistAccess.viewer_id == viewer_id,
+                    Wishlist.owner_id == friend_id,
+                )
+            )
+            .order_by(Wishlist.created_at.desc())
+        )
+        return list(result.scalars().all())
+
+
+# ==============================================================================
+# Admin stats
+# ==============================================================================
+async def get_db_stats() -> DbStats:
+    async with async_session() as session:
+        users = await session.scalar(select(func.count(User.id))) or 0
+        wishlists = await session.scalar(select(func.count(Wishlist.id))) or 0
+        wishes = await session.scalar(select(func.count(Wish.id))) or 0
+        fulfilled = (
+            await session.scalar(
+                select(func.count(Wish.id)).where(Wish.is_fulfilled.is_(True))
+            )
+            or 0
+        )
+        reservations = (
+            await session.scalar(
+                select(func.count(Wish.id)).where(Wish.reserved_by_user_id.is_not(None))
+            )
+            or 0
+        )
+        friendships = await session.scalar(select(func.count(Friendship.id))) or 0
+        shared_views = (
+            await session.scalar(select(func.count(SharedWishlistAccess.id))) or 0
+        )
+        return DbStats(
+            users=users,
+            wishlists=wishlists,
+            wishes=wishes,
+            fulfilled=fulfilled,
+            reservations=reservations,
+            friendships=friendships,
+            shared_views=shared_views,
+        )

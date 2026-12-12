@@ -1,0 +1,276 @@
+from __future__ import annotations
+
+import html
+
+from aiogram import Bot, F, Router
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, Message
+
+from wantwishbot.bot.database.models import User
+from wantwishbot.bot.database.requests import (
+    add_wish_to_wishlist,
+    create_wishlist,
+    delete_wishlist,
+    get_user_wishlists,
+    get_wish_by_id,
+    get_wishes_not_in_wishlist,
+    get_wishlist_by_id,
+    get_wishlist_wishes,
+    remove_wish_from_wishlist,
+)
+from wantwishbot.bot.keyboards.builders import (
+    kb_back_to_wishlist,
+    kb_cancel,
+    kb_pick_existing_wishes,
+    kb_wishlist_created,
+    kb_wishlist_view,
+    kb_wishlists_list,
+)
+from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
+from wantwishbot.bot.misc import texts
+from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
+from wantwishbot.bot.states.user_states import (
+    CreateWishState,
+    CreateWishlistState,
+    MenuState,
+)
+from wantwishbot.bot.utils.helpers import paginate, smart_edit_or_send
+
+router = Router(name="user_wishlists")
+
+
+async def render_wishlists_list(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    page: int = 1,
+) -> None:
+    await state.set_state(MenuState.wishlists)
+    all_wls = await get_user_wishlists(db_user.id)
+    page_items, safe_page, total_pages = paginate(all_wls, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    if all_wls:
+        text = texts.WISHLISTS_HEADER.format(total=len(all_wls))
+    else:
+        text = texts.WISHLISTS_EMPTY
+    kb = kb_wishlists_list(page_items, safe_page, total_pages, offset)
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+async def render_wishlist_view(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    wishlist_id: int,
+    page: int = 1,
+) -> None:
+    wl = await get_wishlist_by_id(wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.wishlist_view)
+    wishes = await get_wishlist_wishes(wl.id)
+    page_items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    if wishes:
+        text = texts.WISHLIST_VIEW_HEADER.format(
+            title=html.escape(wl.title), count=len(wishes)
+        )
+    else:
+        text = texts.WISHLIST_VIEW_EMPTY.format(title=html.escape(wl.title))
+    kb = kb_wishlist_view(wl.id, page_items, safe_page, total_pages, offset)
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+async def render_pick_existing_wishes(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    wishlist_id: int,
+    page: int = 1,
+) -> None:
+    wl = await get_wishlist_by_id(wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.wishlist_pick_existing)
+    available = await get_wishes_not_in_wishlist(db_user.id, wl.id)
+    page_items, safe_page, total_pages = paginate(available, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    if available:
+        text = texts.WISHLIST_PICK_EXISTING_HEADER.format(title=html.escape(wl.title))
+    else:
+        text = texts.WISHLIST_PICK_EXISTING_EMPTY.format(title=html.escape(wl.title))
+    kb = kb_pick_existing_wishes(wl.id, page_items, safe_page, total_pages, offset)
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+# ---- Команды ----
+@router.message(Command("wishlists"))
+async def cmd_wishlists(message: Message, db_user: User, state: FSMContext) -> None:
+    await render_wishlists_list(message, db_user, state, page=1)
+
+
+@router.message(Command("newwishlist"))
+async def cmd_new_wishlist(message: Message, state: FSMContext) -> None:
+    await state.set_state(CreateWishlistState.waiting_title)
+    await message.answer(texts.WISHLIST_ASK_TITLE, reply_markup=kb_cancel())
+
+
+# ---- Callbacks ----
+@router.callback_query(MenuCD.filter(F.action == "wishlists"))
+async def cb_wishlists(
+    callback: CallbackQuery,
+    callback_data: MenuCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_wishlists_list(callback, db_user, state, page=callback_data.page)
+    await callback.answer()
+
+
+@router.callback_query(MenuCD.filter(F.action == "new_wishlist"))
+async def cb_new_wishlist(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.set_state(CreateWishlistState.waiting_title)
+    await smart_edit_or_send(
+        callback, texts.WISHLIST_ASK_TITLE, reply_markup=kb_cancel()
+    )
+    await callback.answer()
+
+
+@router.message(CreateWishlistState.waiting_title, F.text)
+async def process_wishlist_title(
+    message: Message, db_user: User, state: FSMContext
+) -> None:
+    title = (message.text or "").strip()
+    if not title or len(title) > 100:
+        await message.answer(texts.WISHLIST_TITLE_TOO_LONG, reply_markup=kb_cancel())
+        return
+    wl = await create_wishlist(db_user.id, title)
+    await state.set_state(MenuState.wishlist_view)
+    await message.answer(
+        texts.WISHLIST_CREATED_EMPTY.format(title=html.escape(wl.title)),
+        reply_markup=kb_wishlist_created(wl.id),
+    )
+
+
+@router.callback_query(WishlistCD.filter(F.action == "view"))
+async def cb_wishlist_view(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_wishlist_view(
+        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "share"))
+async def cb_wishlist_share(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    bot: Bot,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    me = await bot.get_me()
+    link = f"https://t.me/{me.username}?start=wl_{wl.share_token}"
+    text = texts.WISHLIST_SHARE_TEXT.format(
+        title=html.escape(wl.title), link=link
+    )
+    await smart_edit_or_send(
+        callback, text, reply_markup=kb_back_to_wishlist(wl.id)
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "delete"))
+async def cb_wishlist_delete(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await delete_wishlist(callback_data.wishlist_id, db_user.id)
+    if wl is None:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    await callback.answer(
+        texts.WISHLIST_DELETED.format(title=wl.title), show_alert=True
+    )
+    await render_wishlists_list(callback, db_user, state, page=1)
+
+
+@router.callback_query(WishlistCD.filter(F.action == "add_existing"))
+async def cb_wishlist_add_existing(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_pick_existing_wishes(
+        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "pick_wish"))
+async def cb_wishlist_pick_wish(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    wish = await get_wish_by_id(callback_data.wish_id)
+    if (
+        wl is None
+        or wish is None
+        or wl.owner_id != db_user.id
+        or wish.owner_id != db_user.id
+    ):
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    await add_wish_to_wishlist(wl.id, wish.id)
+    await callback.answer(
+        texts.WISH_ADDED_TO_WISHLIST.format(
+            wish_title=wish.title, wl_title=wl.title
+        ),
+        show_alert=True,
+    )
+    await render_wishlist_view(callback, db_user, state, wl.id, page=1)
+
+
+@router.callback_query(WishlistCD.filter(F.action == "new_wish"))
+async def cb_wishlist_new_wish(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    state: FSMContext,
+) -> None:
+    await state.clear()
+    await state.update_data(target_wishlist_id=callback_data.wishlist_id)
+    await state.set_state(CreateWishState.waiting_title)
+    await smart_edit_or_send(callback, texts.WISH_ASK_TITLE, reply_markup=kb_cancel())
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "remove_wish"))
+async def cb_wishlist_remove_wish(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    await remove_wish_from_wishlist(wl.id, callback_data.wish_id)
+    await callback.answer(texts.WISH_REMOVED_FROM_WISHLIST, show_alert=True)
+    await render_wishlist_view(callback, db_user, state, wl.id, page=1)
