@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Alexey Tulupov", email = "okblade@yandex.ru" }
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 dependencies = [
     "aiogram==3.34.0",
     "python-dotenv>=1.0.1",

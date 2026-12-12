@@ -73,6 +73,8 @@ def kb_main_menu() -> InlineKeyboardMarkup:
                     MenuCD(action="wishes", page=1).pack(),
                     emoji_key="wish",
                 ),
+            ],
+            [
                 _btn(
                     texts.BTN_FRIENDS,
                     MenuCD(action="friends", page=1).pack(),
