@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 
 from aiogram import Bot, F, Router
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
@@ -17,6 +18,12 @@ from wantwishbot.bot.states.admin_states import AdminState
 from wantwishbot.bot.utils.helpers import smart_edit_or_send
 
 router = Router(name="admin_broadcast")
+
+
+@router.message(Command("broadcast"))
+async def cmd_broadcast_start(message: Message, state: FSMContext) -> None:
+    await state.set_state(AdminState.waiting_broadcast)
+    await message.answer(texts.ADMIN_BROADCAST_ASK, reply_markup=kb_admin_back())
 
 
 @router.callback_query(AdminCD.filter(F.action == "broadcast"))

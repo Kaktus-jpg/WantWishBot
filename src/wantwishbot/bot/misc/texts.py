@@ -78,6 +78,9 @@ COMMANDS_USER: list[tuple[str, str]] = [
 
 COMMANDS_ADMIN: list[tuple[str, str]] = [
     ("panel", "Админ-панель"),
+    ("stats", "Статистика БД"),
+    ("debug", "Переключить режим дебага"),
+    ("broadcast", "Рассылка пользователям"),
 ]
 
 HELP_TEXT = (
