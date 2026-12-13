@@ -9,9 +9,10 @@ class MenuCD(CallbackData, prefix="menu"):
 
 
 class WishlistCD(CallbackData, prefix="wl"):
-    action: str  # view, settings, rename, share, delete, add_existing, pick_wish, new_wish, remove_wish, reorder, move_up, move_down, toggle_public, wl_up, wl_down
+    action: str  # view, settings, access, toggle_user_access, rename, share, delete, add_existing, pick_wish, new_wish, remove_wish, reorder, move_up, move_down, toggle_public, wl_up, wl_down
     wishlist_id: int
     wish_id: int = 0
+    user_id: int = 0
     page: int = 1
 
 
@@ -24,7 +25,7 @@ class WishCD(CallbackData, prefix="wish"):
 
 
 class FriendCD(CallbackData, prefix="fr"):
-    action: str  # tab, add_info, view, follow_back, remove, add_owner
+    action: str  # tab, add_info, view, settings, set_nick, clear_nick, follow_back, remove, add_owner
     friend_id: int = 0
     wishlist_id: int = 0
     page: int = 1

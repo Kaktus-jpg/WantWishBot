@@ -11,6 +11,7 @@ from wantwishbot.db.models import (
     SharedWishlistAccess,
     User,
     Wishlist,
+    WishlistAccessRestriction,
 )
 
 RelationStatus = Literal["friends", "following", "follower", "none"]
@@ -184,7 +185,7 @@ async def get_friends(user_id: int) -> list[User]:
 async def get_shared_wishlists_of_friend(
     viewer_id: int, friend_id: int
 ) -> list[Wishlist]:
-    """Публичные вишлисты доступны взаимным друзьям; открытые по ссылке — всем, кто их открывал."""
+    """Публичные вишлисты доступны взаимным друзьям; открытые по ссылке — всем, кто их открывал (кроме ограниченных)."""
     status = await get_relation_status(viewer_id, friend_id)
     are_mutual_friends = status == "friends"
 
@@ -192,16 +193,21 @@ async def get_shared_wishlists_of_friend(
         shared_subq = select(SharedWishlistAccess.wishlist_id).where(
             SharedWishlistAccess.viewer_id == viewer_id
         )
+        restricted_subq = select(WishlistAccessRestriction.wishlist_id).where(
+            WishlistAccessRestriction.user_id == viewer_id
+        )
 
         if are_mutual_friends:
             cond = and_(
                 Wishlist.owner_id == friend_id,
                 or_(Wishlist.is_public.is_(True), Wishlist.id.in_(shared_subq)),
+                Wishlist.id.not_in(restricted_subq),
             )
         else:
             cond = and_(
                 Wishlist.owner_id == friend_id,
                 Wishlist.id.in_(shared_subq),
+                Wishlist.id.not_in(restricted_subq),
             )
 
         result = await session.execute(

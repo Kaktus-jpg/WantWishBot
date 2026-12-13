@@ -35,6 +35,10 @@ from wantwishbot.bot.keyboards.builders import (
     kb_wishlists_reorder,
 )
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
+from wantwishbot.bot.keyboards.wishlist_access import (
+    add_access_button_to_settings,
+    kb_wishlist_access_list,
+)
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import (
@@ -44,6 +48,11 @@ from wantwishbot.bot.states.user_states import (
     MenuState,
 )
 from wantwishbot.bot.utils.helpers import paginate, smart_edit_or_send
+from wantwishbot.db.repositories.nicknames import get_contact_nicknames_map
+from wantwishbot.db.repositories.wishlist_access import (
+    get_wishlist_viewers,
+    toggle_wishlist_user_restriction,
+)
 
 router = Router(name="user_wishlists")
 
@@ -145,7 +154,52 @@ async def render_wishlist_settings(
         title=html.escape(wl.title),
         visibility=visibility,
     )
-    kb = kb_wishlist_settings(wl.id, wl.is_public, page=page)
+    kb = add_access_button_to_settings(
+        kb_wishlist_settings(wl.id, wl.is_public, page=page),
+        wishlist_id=wl.id,
+        page=page,
+    )
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+async def render_wishlist_access(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    wishlist_id: int,
+    page: int = 1,
+) -> None:
+    wl = await get_wishlist_by_id(wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.wishlist_settings)
+    entries = await get_wishlist_viewers(wl.id, db_user.id)
+    page_items, safe_page, total_pages = paginate(entries, page, ITEMS_PER_PAGE)
+    nicknames = await get_contact_nicknames_map(
+        db_user.id, [e.user.id for e in page_items]
+    )
+    title = html.escape(wl.title)
+    if entries:
+        text = (
+            f"👥 <b>Доступ к вишлисту «{title}»</b>\n\n"
+            "✅ — может просматривать вишлист\n"
+            "🚫 — доступ ограничен (даже по ссылке)\n\n"
+            "Нажмите на пользователя, чтобы ограничить или вернуть доступ:"
+        )
+    else:
+        text = (
+            f"👥 <b>Доступ к вишлисту «{title}»</b>\n\n"
+            "Пока никто не имеет доступа к этому вишлисту. "
+            "Здесь появятся ваши друзья (если вишлист публичный) и люди, открывшие его по ссылке."
+        )
+    kb = kb_wishlist_access_list(
+        wishlist_id=wl.id,
+        entries=page_items,
+        page=safe_page,
+        total_pages=total_pages,
+        nicknames=nicknames,
+    )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
@@ -289,6 +343,44 @@ async def cb_wishlist_settings(
         callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
     )
     await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "access"))
+async def cb_wishlist_access(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_wishlist_access(
+        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "toggle_user_access"))
+async def cb_wishlist_toggle_user_access(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    restricted = await toggle_wishlist_user_restriction(
+        wl.id, callback_data.user_id
+    )
+    msg = (
+        "Доступ для пользователя ограничен."
+        if restricted
+        else "Доступ для пользователя восстановлен."
+    )
+    await callback.answer(msg, show_alert=True)
+    await render_wishlist_access(
+        callback, db_user, state, wl.id, page=callback_data.page
+    )
 
 
 @router.callback_query(WishlistCD.filter(F.action == "rename"))
