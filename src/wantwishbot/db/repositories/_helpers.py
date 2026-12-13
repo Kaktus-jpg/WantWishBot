@@ -1,0 +1,34 @@
+from __future__ import annotations
+
+from typing import Protocol, Sequence
+
+
+class HasPosition(Protocol):
+    position: int
+
+
+def swap_positions(
+    items: Sequence[HasPosition], target_idx: int, direction: str
+) -> bool:
+    """Нормализует позиции 0..N-1 и меняет target_idx с соседом вверх/вниз."""
+    if len(items) < 2 or target_idx < 0 or target_idx >= len(items):
+        return False
+
+    for i, item in enumerate(items):
+        item.position = i
+
+    if direction == "up" and target_idx > 0:
+        items[target_idx].position, items[target_idx - 1].position = (
+            items[target_idx - 1].position,
+            items[target_idx].position,
+        )
+        return True
+
+    if direction == "down" and target_idx < len(items) - 1:
+        items[target_idx].position, items[target_idx + 1].position = (
+            items[target_idx + 1].position,
+            items[target_idx].position,
+        )
+        return True
+
+    return False
