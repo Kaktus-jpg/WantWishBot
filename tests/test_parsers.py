@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from wantwishbot.bot.utils.helpers import (
+from wantwishbot.services.parsers import (
     paginate,
     parse_quick_fields,
     parse_quick_wishes,
