@@ -6,6 +6,7 @@ from wantwishbot.bot.keyboards.builders import _btn, _pagination_row
 from wantwishbot.bot.keyboards.callbacks import FriendCD, MenuCD, SharedCD
 from wantwishbot.bot.misc import texts
 from wantwishbot.db.models import User, Wishlist
+from wantwishbot.db.repositories.nicknames import format_contact_label
 from wantwishbot.db.repositories.relations import RelationStatus
 
 
@@ -18,7 +19,9 @@ def kb_relations_list(
     page: int,
     total_pages: int,
     offset: int,
+    nicknames: dict[int, str] | None = None,
 ) -> InlineKeyboardMarkup:
+    nick_map = nicknames or {}
     rows: list[list[InlineKeyboardButton]] = [
         [
             _btn(
@@ -43,10 +46,11 @@ def kb_relations_list(
     ]
 
     for idx, user in enumerate(items, start=offset + 1):
+        label = format_contact_label(user, nick_map.get(user.id))
         rows.append(
             [
                 _btn(
-                    f"{idx}. {user.display_label}",
+                    f"{idx}. {label}",
                     FriendCD(
                         action="view", friend_id=user.id, page=1, tab=tab
                     ).pack(),
@@ -124,26 +128,18 @@ def kb_relation_wishlists(
                 )
             ]
         )
-    elif status == "friends":
-        rows.append(
-            [
-                _btn(
-                    "Удалить из друзей",
-                    FriendCD(action="remove", friend_id=friend_id, tab=tab).pack(),
-                    emoji_key="delete",
-                )
-            ]
-        )
-    elif status == "following":
-        rows.append(
-            [
-                _btn(
-                    "Отписаться",
-                    FriendCD(action="remove", friend_id=friend_id, tab=tab).pack(),
-                    emoji_key="delete",
-                )
-            ]
-        )
+
+    rows.append(
+        [
+            _btn(
+                "Настройки",
+                FriendCD(
+                    action="settings", friend_id=friend_id, page=page, tab=tab
+                ).pack(),
+                emoji_key="settings",
+            )
+        ]
+    )
 
     rows.append(
         [
@@ -172,5 +168,91 @@ def kb_relation_wishlists(
     )
     if pag:
         rows.append(pag)
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_relation_settings(
+    friend_id: int,
+    status: RelationStatus,
+    tab: str,
+    has_nickname: bool,
+    page: int = 1,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            _btn(
+                "Изменить ник" if has_nickname else "Задать ник",
+                FriendCD(
+                    action="set_nick", friend_id=friend_id, page=page, tab=tab
+                ).pack(),
+                emoji_key="edit",
+            )
+        ]
+    ]
+
+    if has_nickname:
+        rows.append(
+            [
+                _btn(
+                    "Убрать ник",
+                    FriendCD(
+                        action="clear_nick", friend_id=friend_id, page=page, tab=tab
+                    ).pack(),
+                    emoji_key="delete",
+                )
+            ]
+        )
+
+    if status == "follower":
+        rows.append(
+            [
+                _btn(
+                    "Подписаться в ответ (стать друзьями)",
+                    FriendCD(
+                        action="follow_back", friend_id=friend_id, tab=tab
+                    ).pack(),
+                    style="success",
+                    emoji_key="add",
+                )
+            ]
+        )
+    elif status == "friends":
+        rows.append(
+            [
+                _btn(
+                    "Удалить из друзей",
+                    FriendCD(action="remove", friend_id=friend_id, tab=tab).pack(),
+                    emoji_key="delete",
+                )
+            ]
+        )
+    elif status == "following":
+        rows.append(
+            [
+                _btn(
+                    "Отписаться",
+                    FriendCD(action="remove", friend_id=friend_id, tab=tab).pack(),
+                    emoji_key="delete",
+                )
+            ]
+        )
+
+    rows.append(
+        [
+            _btn(
+                texts.BTN_BACK,
+                FriendCD(
+                    action="view", friend_id=friend_id, page=page, tab=tab
+                ).pack(),
+                emoji_key="back",
+            ),
+            _btn(
+                texts.BTN_MAIN_MENU,
+                MenuCD(action="main").pack(),
+                emoji_key="home",
+            ),
+        ]
+    )
 
     return InlineKeyboardMarkup(inline_keyboard=rows)

@@ -20,6 +20,7 @@ class MenuState(StatesGroup):
     wish_manage_fields = State()
     friends = State()
     friend_wishlists = State()
+    friend_settings = State()
     shared_wishlist_view = State()
     shared_wish_view = State()
     profile = State()
@@ -50,3 +51,9 @@ class EditWishState(StatesGroup):
     waiting_field_value = State()
     waiting_photo = State()
     waiting_new_title = State()
+
+
+class EditContactState(StatesGroup):
+    """Редактирование персонального ника контакта."""
+
+    waiting_nickname = State()

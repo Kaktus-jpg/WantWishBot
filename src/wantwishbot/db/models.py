@@ -176,6 +176,27 @@ class Friendship(Base):
     )
 
 
+class ContactNickname(Base):
+    """Персональный ник, который пользователь задаёт другому контакту."""
+
+    __tablename__ = "contact_nicknames"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "target_id", name="uq_owner_target_nickname"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    target_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    nickname: Mapped[str] = mapped_column(String(64), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+
 class SharedWishlistAccess(Base):
     """Запоминает, какие вишлисты других людей открывал пользователь по ссылке."""
 

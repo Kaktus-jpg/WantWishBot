@@ -8,14 +8,25 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from wantwishbot.bot.handlers.user.shared import render_shared_wishlist
-from wantwishbot.bot.keyboards.builders import kb_back_to_friends
+from wantwishbot.bot.keyboards.builders import kb_back_to_friends, kb_cancel
 from wantwishbot.bot.keyboards.callbacks import FriendCD, MenuCD
-from wantwishbot.bot.keyboards.friends import kb_relation_wishlists, kb_relations_list
+from wantwishbot.bot.keyboards.friends import (
+    kb_relation_settings,
+    kb_relation_wishlists,
+    kb_relations_list,
+)
 from wantwishbot.bot.misc import texts
-from wantwishbot.bot.states.user_states import MenuState
+from wantwishbot.bot.states.user_states import EditContactState, MenuState
 from wantwishbot.bot.utils.helpers import smart_edit_or_send
 from wantwishbot.config import ITEMS_PER_PAGE
 from wantwishbot.db.models import User
+from wantwishbot.db.repositories.nicknames import (
+    delete_contact_nickname,
+    format_contact_label,
+    get_contact_nickname,
+    get_contact_nicknames_map,
+    set_contact_nickname,
+)
 from wantwishbot.db.repositories.relations import (
     follow_user,
     get_relation_status,
@@ -79,6 +90,9 @@ async def render_friends_list(
 
     page_items, safe_page, total_pages = paginate(users, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
+    nicknames = await get_contact_nicknames_map(
+        db_user.id, [u.id for u in page_items]
+    )
     kb = kb_relations_list(
         items=page_items,
         tab=tab,
@@ -88,6 +102,7 @@ async def render_friends_list(
         page=safe_page,
         total_pages=total_pages,
         offset=offset,
+        nicknames=nicknames,
     )
     await smart_edit_or_send(target, header, reply_markup=kb)
 
@@ -119,10 +134,11 @@ async def render_friend_wishlists(
         return
     await state.set_state(MenuState.friend_wishlists)
     status = await get_relation_status(db_user.id, friend.id)
+    nickname = await get_contact_nickname(db_user.id, friend.id)
     wishlists = await get_shared_wishlists_of_friend(db_user.id, friend.id)
     page_items, safe_page, total_pages = paginate(wishlists, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
-    name = html.escape(friend.display_label)
+    name = html.escape(format_contact_label(friend, nickname))
     status_label = _STATUS_LABELS[status]
     if wishlists:
         text = (
@@ -142,6 +158,46 @@ async def render_friend_wishlists(
         page=safe_page,
         total_pages=total_pages,
         offset=offset,
+    )
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+async def render_friend_settings(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    friend_id: int,
+    page: int = 1,
+    tab: str = "friends",
+) -> None:
+    friend = await get_user_by_id(friend_id)
+    if friend is None:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.friend_settings)
+    status = await get_relation_status(db_user.id, friend.id)
+    nickname = await get_contact_nickname(db_user.id, friend.id)
+    full_name = html.escape(friend.full_name)
+    username_line = (
+        f"@{html.escape(friend.username)}" if friend.username else "не указан"
+    )
+    nick_line = html.escape(nickname) if nickname else "не задан"
+    status_label = _STATUS_LABELS[status]
+
+    text = (
+        "⚙️ <b>Настройки контакта</b>\n\n"
+        f"<b>Имя в Telegram:</b> {full_name}\n"
+        f"<b>Username:</b> {username_line}\n"
+        f"<b>Ваш ник:</b> {nick_line}\n"
+        f"<b>Статус:</b> <i>{status_label}</i>\n\n"
+        "Ник виден только вам — рядом с ним всегда останутся имя и username, чтобы не запутаться."
+    )
+    kb = kb_relation_settings(
+        friend_id=friend.id,
+        status=status,
+        tab=tab,
+        has_nickname=bool(nickname),
+        page=page,
     )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
@@ -206,6 +262,91 @@ async def cb_friend_view(
         tab=callback_data.tab,
     )
     await callback.answer()
+
+
+@router.callback_query(FriendCD.filter(F.action == "settings"))
+async def cb_friend_settings(
+    callback: CallbackQuery,
+    callback_data: FriendCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_friend_settings(
+        callback,
+        db_user,
+        state,
+        callback_data.friend_id,
+        page=callback_data.page,
+        tab=callback_data.tab,
+    )
+    await callback.answer()
+
+
+@router.callback_query(FriendCD.filter(F.action == "set_nick"))
+async def cb_friend_set_nick(
+    callback: CallbackQuery,
+    callback_data: FriendCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    friend = await get_user_by_id(callback_data.friend_id)
+    if friend is None:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    await state.update_data(
+        edit_contact_id=friend.id,
+        edit_contact_tab=callback_data.tab,
+        edit_contact_page=callback_data.page,
+    )
+    await state.set_state(EditContactState.waiting_nickname)
+    await smart_edit_or_send(
+        callback,
+        f"Введите ник для <b>{html.escape(friend.display_label)}</b> (до 64 символов):",
+        reply_markup=kb_cancel(),
+    )
+    await callback.answer()
+
+
+@router.message(EditContactState.waiting_nickname, F.text)
+async def process_contact_nickname(
+    message: Message, db_user: User, state: FSMContext
+) -> None:
+    nick = (message.text or "").strip()
+    if not nick or len(nick) > 64:
+        await message.answer(
+            "Ник должен быть от 1 до 64 символов. Попробуйте ещё раз:",
+            reply_markup=kb_cancel(),
+        )
+        return
+    data = await state.get_data()
+    friend_id: int = data["edit_contact_id"]
+    tab: str = data.get("edit_contact_tab", "friends")
+    page: int = data.get("edit_contact_page", 1)
+    await set_contact_nickname(db_user.id, friend_id, nick)
+    await state.clear()
+    await message.answer(f"Ник сохранён: <b>{html.escape(nick)}</b>")
+    await render_friend_settings(
+        message, db_user, state, friend_id, page=page, tab=tab
+    )
+
+
+@router.callback_query(FriendCD.filter(F.action == "clear_nick"))
+async def cb_friend_clear_nick(
+    callback: CallbackQuery,
+    callback_data: FriendCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await delete_contact_nickname(db_user.id, callback_data.friend_id)
+    await callback.answer("Ник удалён.", show_alert=True)
+    await render_friend_settings(
+        callback,
+        db_user,
+        state,
+        callback_data.friend_id,
+        page=callback_data.page,
+        tab=callback_data.tab,
+    )
 
 
 @router.callback_query(FriendCD.filter(F.action == "follow_back"))

@@ -63,7 +63,9 @@ async def smart_edit_or_send(
             if isinstance(edited, Message):
                 return edited
             return msg
-        except TelegramBadRequest:
+        except TelegramBadRequest as exc:
+            if "message is not modified" in str(exc).lower():
+                return msg
             return await msg.answer(text=text, reply_markup=reply_markup)
 
     if photo_file_id:
