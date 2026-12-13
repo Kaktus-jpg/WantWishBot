@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
@@ -43,10 +45,8 @@ async def smart_edit_or_send(
 
         has_photo = bool(msg.photo)
         if photo_file_id:
-            try:
+            with contextlib.suppress(TelegramBadRequest):
                 await msg.delete()
-            except TelegramBadRequest:
-                pass
             return await msg.answer_photo(
                 photo=photo_file_id,
                 caption=text,
@@ -54,10 +54,8 @@ async def smart_edit_or_send(
             )
 
         if has_photo:
-            try:
+            with contextlib.suppress(TelegramBadRequest):
                 await msg.delete()
-            except TelegramBadRequest:
-                pass
             return await msg.answer(text=text, reply_markup=reply_markup)
 
         try:

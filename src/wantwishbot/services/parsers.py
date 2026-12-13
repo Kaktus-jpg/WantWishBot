@@ -2,16 +2,13 @@ from __future__ import annotations
 
 import math
 import re
-from typing import TypeVar
 
 from wantwishbot.config import ITEMS_PER_PAGE
-
-T = TypeVar("T")
 
 _FIELD_LINE_RE = re.compile(r"^\s*(.+?)\s*(?:—|–|-|:)\s+(.+?)\s*$")
 
 
-def paginate(
+def paginate[T](
     items: list[T], page: int, per_page: int = ITEMS_PER_PAGE
 ) -> tuple[list[T], int, int]:
     """Возвращает (срез_элементов, текущая_страница, всего_страниц)."""

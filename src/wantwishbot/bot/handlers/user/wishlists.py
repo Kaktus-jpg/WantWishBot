@@ -38,8 +38,8 @@ from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import (
-    CreateWishState,
     CreateWishlistState,
+    CreateWishState,
     EditWishlistState,
     MenuState,
 )

@@ -120,7 +120,9 @@ async def main() -> None:
             AuthenticationError,
             ConnectionError,
             RedisError,
-            TimeoutError,
+        )
+        from redis.exceptions import (
+            TimeoutError as RedisTimeoutError,
         )
 
         parsed = urlparse(REDIS_URL)
@@ -147,7 +149,7 @@ async def main() -> None:
                 raise StartupError(
                     "Redis отклонил учётные данные. Проверьте REDIS_URL."
                 ) from None
-            except (asyncio.TimeoutError, TimeoutError):
+            except (TimeoutError, RedisTimeoutError):
                 raise StartupError(
                     "Redis не ответил на проверку PING за 5 секунд."
                 ) from None

@@ -1,4 +1,4 @@
-from wantwishbot.db.engine import async_session, engine, ensure_sqlite_dir, init_db
+from wantwishbot.db.engine import async_session, ensure_sqlite_dir, init_db
 from wantwishbot.db.models import (
     Base,
     Friendship,
@@ -20,7 +20,6 @@ __all__ = [
     "Wishlist",
     "WishlistItem",
     "async_session",
-    "engine",
     "ensure_sqlite_dir",
     "init_db",
 ]
