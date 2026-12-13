@@ -9,9 +9,11 @@ from wantwishbot.db.models import ContactNickname, User
 
 
 def format_contact_label(user: User, nickname: str | None) -> str:
-    """Форматирует имя контакта: если задан ник, показывает 'Ник (Имя Фамилия (@user))'."""
+    """Форматирует имя контакта: если задан ник, показывает 'Ник (Имя Фамилия @user)'."""
     if nickname:
-        return f"{nickname} ({user.display_label})"
+        if user.username:
+            return f"{nickname} ({user.full_name} @{user.username})"
+        return f"{nickname} ({user.full_name})"
     return user.display_label
 
 

@@ -42,7 +42,7 @@ async def test_contact_nickname_crud_and_formatting(memory_db) -> None:
     assert saved == "Брат Боря"
     assert await get_contact_nickname(alice.id, bob.id) == "Брат Боря"
     assert (
-        format_contact_label(bob, saved) == "Брат Боря (Борис Иванов (@bob))"
+        format_contact_label(bob, saved) == "Брат Боря (Борис Иванов @bob)"
     )
 
     nick_map = await get_contact_nicknames_map(alice.id, [bob.id])

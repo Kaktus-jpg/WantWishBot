@@ -15,11 +15,14 @@ from wantwishbot.bot.database.requests import (
     record_shared_access,
 )
 from wantwishbot.bot.handlers.user.shared import render_shared_wishlist
-from wantwishbot.bot.handlers.user.wishlists import render_wishlist_view
+from wantwishbot.bot.handlers.user.wishlists import (
+    render_wishlist_view,
+    render_wishlists_list,
+)
 from wantwishbot.bot.keyboards.builders import kb_main_menu
 from wantwishbot.bot.keyboards.callbacks import MenuCD
 from wantwishbot.bot.misc import texts
-from wantwishbot.bot.states.user_states import MenuState
+from wantwishbot.bot.states.user_states import CreateWishlistState, MenuState
 from wantwishbot.bot.utils.helpers import smart_edit_or_send
 
 router = Router(name="user_start")
@@ -92,7 +95,12 @@ async def cmd_start(
 
 @router.message(Command("cancel"))
 async def cmd_cancel(message: Message, db_user: User, state: FSMContext) -> None:
+    current_state = await state.get_state()
     await message.answer(texts.ACTION_CANCELLED)
+    if current_state == CreateWishlistState.waiting_title:
+        await state.clear()
+        await render_wishlists_list(message, db_user, state, page=1)
+        return
     await show_main_menu(message, db_user, state)
 
 
@@ -108,7 +116,12 @@ async def cb_main_menu(
 async def cb_cancel(
     callback: CallbackQuery, db_user: User, state: FSMContext
 ) -> None:
-    await show_main_menu(callback, db_user, state)
+    current_state = await state.get_state()
+    if current_state == CreateWishlistState.waiting_title:
+        await state.clear()
+        await render_wishlists_list(callback, db_user, state, page=1)
+    else:
+        await show_main_menu(callback, db_user, state)
     await callback.answer(texts.ACTION_CANCELLED)
 
 
