@@ -6,7 +6,6 @@ from wantwishbot.bot.keyboards.builders import _btn, _pagination_row
 from wantwishbot.bot.keyboards.callbacks import FriendCD, MenuCD, SharedCD
 from wantwishbot.bot.misc import texts
 from wantwishbot.db.models import User, Wishlist
-from wantwishbot.db.repositories.nicknames import format_contact_label
 from wantwishbot.db.repositories.relations import RelationStatus
 
 
@@ -46,7 +45,7 @@ def kb_relations_list(
     ]
 
     for idx, user in enumerate(items, start=offset + 1):
-        label = format_contact_label(user, nick_map.get(user.id))
+        label = nick_map.get(user.id) or user.display_label
         rows.append(
             [
                 _btn(
