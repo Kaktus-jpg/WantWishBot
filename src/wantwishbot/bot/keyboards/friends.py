@@ -25,7 +25,10 @@ def kb_relations_list(
                 f"Друзья ({friends_count})",
                 FriendCD(action="tab", tab="friends", page=1).pack(),
                 style="primary" if tab == "friends" else None,
+                emoji_key="friends",
             ),
+        ],
+        [
             _btn(
                 f"Подписки ({following_count})",
                 FriendCD(action="tab", tab="following", page=1).pack(),
@@ -36,7 +39,7 @@ def kb_relations_list(
                 FriendCD(action="tab", tab="followers", page=1).pack(),
                 style="primary" if tab == "followers" else None,
             ),
-        ]
+        ],
     ]
 
     for idx, user in enumerate(items, start=offset + 1):
