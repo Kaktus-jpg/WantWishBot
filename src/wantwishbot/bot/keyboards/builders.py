@@ -34,9 +34,7 @@ def _btn(
             final_text = f"{fallback_prefix}{text}"
     if style is not None:
         kwargs["style"] = style
-    return InlineKeyboardButton(
-        text=final_text, callback_data=callback_data, **kwargs
-    )
+    return InlineKeyboardButton(text=final_text, callback_data=callback_data, **kwargs)
 
 
 def _share_btn(text: str, full_share_text: str) -> InlineKeyboardButton:
@@ -301,7 +299,7 @@ def kb_wishlist_view(
             _btn(
                 texts.BTN_SHARE_WISHLIST,
                 WishlistCD(action="share", wishlist_id=wishlist_id).pack(),
-                style="primary",
+                style=None,
                 emoji_key="share",
             ),
             _btn(
@@ -618,7 +616,9 @@ def kb_wishes_list(
             [
                 _btn(
                     f"{idx}. {w.title}{suffix}",
-                    WishCD(action="view", wish_id=w.id, wishlist_id=0, page=page).pack(),
+                    WishCD(
+                        action="view", wish_id=w.id, wishlist_id=0, page=page
+                    ).pack(),
                 )
             ]
         )
@@ -729,7 +729,9 @@ def kb_wish_detail(
             [
                 _btn(
                     texts.BTN_BACK_TO_WISHLIST,
-                    WishlistCD(action="view", wishlist_id=wishlist_id, page=page).pack(),
+                    WishlistCD(
+                        action="view", wishlist_id=wishlist_id, page=page
+                    ).pack(),
                     emoji_key="back",
                 ),
                 _btn(
