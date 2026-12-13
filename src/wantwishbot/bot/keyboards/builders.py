@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from urllib.parse import quote
 
 from aiogram.enums import ButtonStyle
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
 from wantwishbot.bot.database.models import User, Wish, Wishlist
 from wantwishbot.bot.keyboards.callbacks import (
     AdminCD,
@@ -24,12 +25,25 @@ def _btn(
     emoji_key: str | None = None,
 ) -> InlineKeyboardButton:
     icon_id = texts.EMOJI_IDS.get(emoji_key) if emoji_key else None
-    kwargs: dict[str, str] = {}
+    kwargs: dict[str, object] = {}
     if style is not None:
         kwargs["style"] = style
     if icon_id is not None:
         kwargs["icon_custom_emoji_id"] = icon_id
     return InlineKeyboardButton(text=text, callback_data=callback_data, **kwargs)
+
+
+def _share_btn(text: str, full_share_text: str) -> InlineKeyboardButton:
+    share_url = f"https://t.me/share/url?url={quote(full_share_text)}"
+    kwargs: dict[str, object] = {
+        "text": text,
+        "url": share_url,
+        "style": ButtonStyle.PRIMARY,
+    }
+    share_emoji = texts.EMOJI_IDS.get("share")
+    if share_emoji:
+        kwargs["icon_custom_emoji_id"] = share_emoji
+    return InlineKeyboardButton(**kwargs)
 
 
 def _pagination_row(
@@ -74,8 +88,6 @@ def kb_main_menu() -> InlineKeyboardMarkup:
                     MenuCD(action="wishes", page=1).pack(),
                     emoji_key="wish",
                 ),
-            ],
-            [
                 _btn(
                     texts.BTN_FRIENDS,
                     MenuCD(action="friends", page=1).pack(),
@@ -147,14 +159,16 @@ def kb_wishlist_view(
     page: int,
     total_pages: int,
     offset: int,
+    share_title: str = "",
+    share_link: str | None = None,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     for idx, w in enumerate(wishes, start=offset + 1):
-        prefix = "✅ " if w.is_fulfilled else ""
+        suffix = " ✅" if w.is_fulfilled else " 🟢"
         rows.append(
             [
                 _btn(
-                    f"{idx}. {prefix}{w.title}",
+                    f"{idx}. {w.title}{suffix}",
                     WishCD(
                         action="view",
                         wish_id=w.id,
@@ -188,20 +202,32 @@ def kb_wishlist_view(
                 )
             ]
         )
-    rows.append(
-        [
+
+    action_row: list[InlineKeyboardButton] = []
+    if share_link:
+        full_text = texts.WISHLIST_SHARE_INVITE_TEXT.format(
+            title=share_title, link=share_link
+        )
+        action_row.append(_share_btn(texts.BTN_SHARE_WISHLIST, full_text))
+    else:
+        action_row.append(
             _btn(
                 texts.BTN_SHARE_WISHLIST,
                 WishlistCD(action="share", wishlist_id=wishlist_id).pack(),
+                style="primary",
                 emoji_key="share",
-            ),
-            _btn(
-                texts.BTN_DELETE_WISHLIST,
-                WishlistCD(action="delete", wishlist_id=wishlist_id).pack(),
-                emoji_key="delete",
-            ),
-        ]
+            )
+        )
+    action_row.append(
+        _btn(
+            texts.BTN_DELETE_WISHLIST,
+            WishlistCD(action="delete", wishlist_id=wishlist_id).pack(),
+            style="danger",
+            emoji_key="delete",
+        )
     )
+    rows.append(action_row)
+
     rows.append(
         [
             _btn(
@@ -347,10 +373,11 @@ def kb_pick_existing_wishes(
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     for idx, w in enumerate(wishes, start=offset + 1):
+        suffix = " ✅" if w.is_fulfilled else " 🟢"
         rows.append(
             [
                 _btn(
-                    f"{idx}. {w.title}",
+                    f"{idx}. {w.title}{suffix}",
                     WishlistCD(
                         action="pick_wish",
                         wishlist_id=wishlist_id,
@@ -400,25 +427,36 @@ def kb_pick_existing_wishes(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def kb_back_to_wishlist(wishlist_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                _btn(
-                    texts.BTN_BACK_TO_WISHLIST,
-                    WishlistCD(action="view", wishlist_id=wishlist_id, page=1).pack(),
-                    emoji_key="back",
-                )
-            ],
-            [
-                _btn(
-                    texts.BTN_MAIN_MENU,
-                    MenuCD(action="main").pack(),
-                    emoji_key="home",
-                )
-            ],
+def kb_back_to_wishlist(
+    wishlist_id: int,
+    share_title: str = "",
+    share_link: str | None = None,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if share_link:
+        full_text = texts.WISHLIST_SHARE_INVITE_TEXT.format(
+            title=share_title, link=share_link
+        )
+        rows.append([_share_btn(texts.BTN_SHARE_WISHLIST, full_text)])
+    rows.append(
+        [
+            _btn(
+                texts.BTN_BACK_TO_WISHLIST,
+                WishlistCD(action="view", wishlist_id=wishlist_id, page=1).pack(),
+                emoji_key="back",
+            )
         ]
     )
+    rows.append(
+        [
+            _btn(
+                texts.BTN_MAIN_MENU,
+                MenuCD(action="main").pack(),
+                emoji_key="home",
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 # ==============================================================================
@@ -429,11 +467,11 @@ def kb_wishes_list(
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     for idx, w in enumerate(wishes, start=offset + 1):
-        prefix = "✅ " if w.is_fulfilled else "🟢 "
+        suffix = " ✅" if w.is_fulfilled else " 🟢"
         rows.append(
             [
                 _btn(
-                    f"{idx}. {prefix}{w.title}",
+                    f"{idx}. {w.title}{suffix}",
                     WishCD(action="view", wish_id=w.id, wishlist_id=0, page=page).pack(),
                 )
             ]
@@ -531,7 +569,7 @@ def kb_wish_detail(
     toggle_text = (
         texts.BTN_MARK_ACTIVE if wish.is_fulfilled else texts.BTN_MARK_FULFILLED
     )
-    toggle_style = None # toggle_style = "primary" if wish.is_fulfilled else "success"
+    toggle_style = "primary" if wish.is_fulfilled else "success"
     rows.append(
         [
             _btn(
@@ -573,6 +611,7 @@ def kb_wish_detail(
                     wishlist_id=wishlist_id,
                     page=page,
                 ).pack(),
+                style="danger",
                 emoji_key="delete",
             )
         ]
@@ -665,15 +704,15 @@ def kb_shared_wishlist(
     rows: list[list[InlineKeyboardButton]] = []
     for idx, w in enumerate(wishes, start=offset + 1):
         if w.reserved_by_user_id == viewer_id:
-            mark = "✅ "
+            suffix = " ✅"
         elif w.reserved_by_user_id is not None:
-            mark = "🔒 "
+            suffix = " 🔒"
         else:
-            mark = "🟢 "
+            suffix = " 🟢"
         rows.append(
             [
                 _btn(
-                    f"{idx}. {mark}{w.title}",
+                    f"{idx}. {w.title}{suffix}",
                     SharedCD(
                         action="view_wish",
                         wishlist_id=wishlist_id,
@@ -922,17 +961,7 @@ def kb_back_to_friends(share_link: str | None = None) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     if share_link:
         full_text = texts.FRIEND_SHARE_INVITE_TEXT.format(link=share_link)
-        share_url = f"https://t.me/share/url?url={quote(full_text)}"
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=texts.BTN_SHARE_FRIEND_LINK,
-                    icon_custom_emoji_id=texts.EMOJI_IDS.get("share"),
-                    url=share_url,
-                    style=ButtonStyle.PRIMARY,
-                )
-            ]
-        )
+        rows.append([_share_btn(texts.BTN_SHARE_FRIEND_LINK, full_text)])
     rows.append(
         [
             _btn(

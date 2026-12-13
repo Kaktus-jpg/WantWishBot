@@ -49,7 +49,8 @@ BTN_NEW_WISHLIST = "+ Новый вишлист"
 BTN_ADD_WISH = "+ Добавить желание"
 BTN_NEW_WISH = "+ Новое желание"
 BTN_ADD_EXISTING_WISH = "📋 Добавить из созданных"
-BTN_SHARE_WISHLIST = "🔗 Поделиться"
+BTN_SHARE_WISHLIST = "Поделиться ссылкой"
+BTN_SHARE_FRIEND_LINK = "Поделиться ссылкой"
 BTN_REORDER_WISHLIST = "↕️ Изменить порядок"
 BTN_DELETE_WISHLIST = "🗑 Удалить вишлист"
 BTN_REMOVE_FROM_WISHLIST = "➖ Убрать из вишлиста"
@@ -75,11 +76,9 @@ BTN_ADD_FRIEND = "+ Добавить друга"
 BTN_ADD_OWNER_AS_FRIEND = "➕ Добавить автора в друзья"
 BTN_ALREADY_FRIENDS = "🤝 Уже в друзьях"
 BTN_REMOVE_FRIEND = "🗑 Удалить из друзей"
-BTN_SHARE_FRIEND_LINK = "Поделиться ссылкой"
-
 
 BTN_BACK = "⬅️ Назад"
-BTN_BACK_TO_WISHLIST = "⬅️ К вишлисту"
+BTN_BACK_TO_WISHLIST = "⬅️ Обратно в вишлист"
 BTN_BACK_TO_WISH = "⬅️ К желанию"
 BTN_MAIN_MENU = "🏠 В главное меню"
 BTN_PREV_PAGE = "<- Прош. стр"
@@ -113,7 +112,8 @@ NOT_FOUND_TEXT = "😕 Запись не найдена или была удал
 # Вишлисты (владелец)
 # ==============================================================================
 WISHLISTS_HEADER = (
-    "🎁 <b>Ваши вишлисты</b> (всего: {total}):\n\nВыберите вишлист или создайте новый:"
+    "🎁 <b>Ваши вишлисты</b> (всего: {total}):\n\n"
+    "Выберите вишлист или создайте новый:"
 )
 WISHLISTS_EMPTY = (
     "🎁 <b>Ваши вишлисты</b>\n\n"
@@ -155,6 +155,10 @@ WISHLIST_SHARE_TEXT = (
     "Друзья смогут открыть вишлист и анонимно бронировать подарки. "
     "Вы не увидите, что именно забронировано, чтобы сохранить сюрприз!"
 )
+WISHLIST_SHARE_INVITE_TEXT = (
+    "Посмотри мой вишлист «{title}» в ХочуВот! Там можно анонимно забронировать подарок:\n"
+    "👉 {link}"
+)
 
 WISHLIST_PICK_EXISTING_HEADER = (
     "📋 <b>Ваши желания</b>\n"
@@ -164,7 +168,9 @@ WISHLIST_PICK_EXISTING_EMPTY = (
     "У вас нет других желаний, которых ещё нет в вишлисте «{title}».\n"
     "Создайте новое желание!"
 )
-WISH_ADDED_TO_WISHLIST = "✅ Желание {wish_title} добавлено в вишлист {wl_title}!"
+WISH_ADDED_TO_WISHLIST = (
+    "✅ Желание <b>{wish_title}</b> добавлено в вишлист <b>{wl_title}</b>!"
+)
 WISH_REMOVED_FROM_WISHLIST = (
     "➖ Желание убрано из этого вишлиста (оно осталось в разделе «Желания»)."
 )
@@ -182,14 +188,28 @@ WISHES_EMPTY = (
     "Список желаний пока пуст. Нажмите «+ Новое желание» или используйте /addwish!"
 )
 
-WISH_STATUS_ACTIVE = "🟢 Активно"
-WISH_STATUS_FULFILLED = "✅ Исполнено "
+WISH_STATUS_ACTIVE = "Активно 🟢"
+WISH_STATUS_FULFILLED = "Исполнено ✅"
 
-WISH_DETAIL_TEXT = "✨ <b>{title}</b>\nСтатус: {status}\n\n{details_block}"
+WISH_DETAIL_TEXT = (
+    "✨ <b>{title}</b>\n"
+    "Статус: {status}\n\n"
+    "{details_block}"
+)
 WISH_FIELD_LINE = "• <b>{name}:</b> {value}\n"
 WISH_DETAILS_NONE = "<i>Характеристики пока не добавлены. Нажмите «➕ Добавить характеристику» ниже.</i>\n"
 
-WISH_ASK_TITLE = "✨ <b>Новое желание</b>\n\nВведите название желания:"
+WISH_ASK_TITLE = (
+    "✨ <b>Новое желание</b>\n\n"
+    "Введите <b>название желания</b>.\n\n"
+    "⚡ <b>Быстрый способ</b> — можно сразу отправить одно или несколько желаний с характеристиками "
+    "(разделяйте желания пустой строкой):\n"
+    "<code>Лего\n"
+    "🦋 Цена - 2000р\n"
+    "📍 Где найти: Москва\n\n"
+    "Наушники\n"
+    "💰 Цена - 5000р</code>"
+)
 WISH_TITLE_TOO_LONG = (
     "Название слишком длинное (максимум 150 символов). Попробуйте короче:"
 )
@@ -197,19 +217,26 @@ WISH_CREATED = "🎉 Желание <b>{title}</b> создано! Теперь 
 WISH_CREATED_AND_LINKED = (
     "🎉 Желание <b>{title}</b> создано и добавлено в вишлист <b>{wl_title}</b>!"
 )
+WISHES_BULK_CREATED = "🎉 Создано желаний: <b>{count}</b>!"
+WISHES_BULK_CREATED_AND_LINKED = (
+    "🎉 Создано и добавлено в вишлист <b>{wl_title}</b> желаний: <b>{count}</b>!"
+)
 
 WISH_ASK_FIELD_NAME = (
     "➕ <b>Новая характеристика для «{title}»</b>\n\n"
     "Отправьте <b>название поля</b> (например: <i>Цена</i>), и я спрошу значение.\n\n"
-    "⚡ <b>Быстрый способ</b> — отправьте сразу одну или несколько строк по шаблону:\n\n"
-    "<code>💸 Цена - 2000р\n"
+    "⚡ <b>Быстрый способ</b> — отправьте сразу одну или несколько строк по шаблону:\n"
+    "<code>🦋 Цена - 2000р\n"
     "📍 Где найти: Москва\n"
-    "🔗 Ссылка - «ссылка»</code>\n\n"
+    "🔗 Ссылка - тык</code>\n"
     "<i>(поддерживаются вшитые ссылки и форматирование!)</i>"
 )
-
-WISH_FIELD_NAME_TOO_LONG = "Название характеристики слишком длинное (максимум 100 символов). Попробуйте короче:"
-WISH_ASK_FIELD_VALUE = "📝 Введите значение для характеристики <b>{field_name}</b>:"
+WISH_FIELD_NAME_TOO_LONG = (
+    "Название характеристики слишком длинное (максимум 100 символов). Попробуйте короче:"
+)
+WISH_ASK_FIELD_VALUE = (
+    "📝 Введите значение для характеристики <b>{field_name}</b>:"
+)
 WISH_FIELD_ADDED = "✅ Характеристика «{field_name}» добавлена!"
 WISH_FIELDS_BULK_ADDED = "✅ Добавлено характеристик: <b>{count}</b>!"
 WISH_MANAGE_FIELDS_TEXT = (
@@ -218,7 +245,9 @@ WISH_MANAGE_FIELDS_TEXT = (
 )
 WISH_FIELD_DELETED = "🗑 Характеристика удалена."
 
-WISH_ASK_PHOTO = "📷 Отправьте <b>фото</b> для желания «{title}»:"
+WISH_ASK_PHOTO = (
+    "📷 Отправьте <b>фото</b> для желания «{title}»:"
+)
 WISH_PHOTO_INVALID = "Пожалуйста, отправьте именно фотографию."
 WISH_PHOTO_UPDATED = "✅ Фото обновлено!"
 WISH_PHOTO_REMOVED = "🗑 Фото удалено."
@@ -243,15 +272,22 @@ SHARED_WISHLIST_EMPTY = (
     "В этом вишлисте пока нет активных желаний."
 )
 SHARED_WISH_DETAIL_TEXT = (
-    "🎁 <b>{title}</b>\nАвтор: {owner_name}\nБронь: {reserve_status}\n\n{details_block}"
+    "🎁 <b>{title}</b>\n"
+    "Автор: {owner_name}\n"
+    "Бронь: {reserve_status}\n\n"
+    "{details_block}"
 )
-RESERVE_STATUS_FREE = "🟢 Свободно"
-RESERVE_STATUS_BY_YOU = "✅ Забронировано вами"
-RESERVE_STATUS_BY_OTHER = "🔒 Забронировано другим пользователем"
+RESERVE_STATUS_FREE = "Свободно 🟢"
+RESERVE_STATUS_BY_YOU = "Забронировано вами ✅"
+RESERVE_STATUS_BY_OTHER = "Забронировано другим пользователем 🔒"
 
-WISH_RESERVED_ALERT = "🎯 Вы забронировали «{title}»! Автор вишлиста об этом не узнает."
+WISH_RESERVED_ALERT = (
+    "🎯 Вы забронировали «{title}»! Автор вишлиста об этом не узнает."
+)
 WISH_UNRESERVED_ALERT = "❌ Бронь с «{title}» снята."
-WISH_ALREADY_RESERVED_ALERT = "🔒 Это желание уже успел забронировать кто-то другой."
+WISH_ALREADY_RESERVED_ALERT = (
+    "🔒 Это желание уже успел забронировать кто-то другой."
+)
 CANNOT_RESERVE_OWN_WISH = "Вы не можете бронировать собственные желания."
 SHARED_OWN_WISHLIST_HINT = (
     "Это ваш собственный вишлист! Открываю его в режиме владельца."
@@ -274,6 +310,10 @@ ADD_FRIEND_TEXT = (
     "<code>{link}</code>\n\n"
     "Также вы можете добавить автора любого вишлиста в друзья прямо на странице его вишлиста."
 )
+FRIEND_SHARE_INVITE_TEXT = (
+    "Добавляйся ко мне в друзья в ХочуВот, чтобы видеть мои вишлисты и бронировать подарки!\n"
+    "👉 {link}"
+)
 FRIEND_ADDED_ALERT = "🤝 Пользователь {name} добавлен в друзья!"
 FRIEND_ADDED_VIA_LINK = (
     "🤝 Вы и <b>{name}</b> теперь друзья! "
@@ -282,19 +322,15 @@ FRIEND_ADDED_VIA_LINK = (
 FRIEND_ALREADY_EXISTS = "Вы уже дружите с {name}."
 FRIEND_CANNOT_ADD_SELF = "Нельзя добавить самого себя в друзья 😉"
 FRIEND_REMOVED = "Пользователь удалён из списка друзей."
-FRIEND_SHARE_INVITE_TEXT = (
-    "Добавляйся ко мне в друзья в ХочуВот, чтобы видеть мои вишлисты и бронировать подарки!\n"
-    "👉 {link}"
-)
 
 FRIEND_WISHLISTS_HEADER = (
     "👤 <b>Вишлисты друга: {name}</b>\n\n"
     "Здесь показаны вишлисты, которыми друг с вами поделился:"
 )
 FRIEND_WISHLISTS_EMPTY = (
-    "👤 <b>{name}</b>\n\nЭтот друг пока не делился с вами вишлистами (или они пусты)."
+    "👤 <b>{name}</b>\n\n"
+    "Этот друг пока не делился с вами вишлистами (или они пусты)."
 )
-
 
 # ==============================================================================
 # Профиль

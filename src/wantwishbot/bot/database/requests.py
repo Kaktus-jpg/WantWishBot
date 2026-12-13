@@ -228,8 +228,9 @@ async def remove_wish_from_wishlist(wishlist_id: int, wish_id: int) -> None:
         await session.commit()
 
 
-async def move_wishlist_item(wishlist_id: int, wish_id: int, direction: str) -> bool:
-    """Перемещает желание вверх ('up') или вниз ('down') в порядке вишлиста."""
+async def move_wishlist_item(
+    wishlist_id: int, wish_id: int, direction: str
+) -> bool:
     async with async_session() as session:
         result = await session.execute(
             select(WishlistItem)
@@ -240,7 +241,6 @@ async def move_wishlist_item(wishlist_id: int, wish_id: int, direction: str) -> 
         if len(items) < 2:
             return False
 
-        # Нормализуем позиции 0..N-1
         for i, item in enumerate(items):
             item.position = i
 
@@ -306,6 +306,46 @@ async def create_wish(
         await session.commit()
         await session.refresh(wish)
         return wish
+
+
+async def create_wishes_bulk(
+    owner_id: int,
+    items: list[tuple[str, list[tuple[str, str]]]],
+    wishlist_id: int | None = None,
+) -> list[Wish]:
+    """Создаёт сразу несколько желаний с характеристиками и привязывает их к вишлисту."""
+    async with async_session() as session:
+        pos = 0
+        if wishlist_id is not None:
+            max_pos = await session.scalar(
+                select(func.coalesce(func.max(WishlistItem.position), -1)).where(
+                    WishlistItem.wishlist_id == wishlist_id
+                )
+            )
+            pos = (max_pos if max_pos is not None else -1) + 1
+
+        created: list[Wish] = []
+        for title, fields in items:
+            wish = Wish(owner_id=owner_id, title=title)
+            session.add(wish)
+            await session.flush()
+            for f_idx, (fname, fval) in enumerate(fields):
+                session.add(
+                    WishField(
+                        wish_id=wish.id, name=fname, value=fval, position=f_idx
+                    )
+                )
+            if wishlist_id is not None:
+                session.add(
+                    WishlistItem(
+                        wishlist_id=wishlist_id, wish_id=wish.id, position=pos
+                    )
+                )
+                pos += 1
+            created.append(wish)
+
+        await session.commit()
+        return created
 
 
 async def get_user_wishes(owner_id: int) -> list[Wish]:

@@ -12,6 +12,7 @@ from wantwishbot.bot.database.requests import (
     add_wish_field,
     add_wish_fields_bulk,
     create_wish,
+    create_wishes_bulk,
     delete_wish,
     delete_wish_field,
     get_user_wishes,
@@ -39,6 +40,7 @@ from wantwishbot.bot.utils.helpers import (
     format_wish_details,
     paginate,
     parse_quick_fields,
+    parse_quick_wishes,
     smart_edit_or_send,
 )
 
@@ -107,7 +109,7 @@ async def cmd_add_wish(message: Message, state: FSMContext) -> None:
     await message.answer(texts.WISH_ASK_TITLE, reply_markup=kb_cancel())
 
 
-# ---- Создание желания (только название) ----
+# ---- Создание желаний (1 желание или сразу список с характеристиками) ----
 @router.callback_query(MenuCD.filter(F.action == "wishes"))
 async def cb_wishes(
     callback: CallbackQuery,
@@ -131,13 +133,64 @@ async def cb_new_wish(callback: CallbackQuery, state: FSMContext) -> None:
 async def process_wish_title(
     message: Message, db_user: User, state: FSMContext
 ) -> None:
-    title = (message.text or "").strip()
-    if not title or len(title) > 150:
+    raw_html = (message.html_text or "").strip()
+    if not raw_html:
         await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=kb_cancel())
         return
 
     data = await state.get_data()
     target_wl_id: int | None = data.get("target_wishlist_id")
+
+    # Если многострочный ввод — парсим как быстрый формат (1 или несколько желаний с характеристиками)
+    if "\n" in raw_html:
+        parsed = parse_quick_wishes(raw_html)
+        if parsed:
+            created = await create_wishes_bulk(
+                owner_id=db_user.id,
+                items=parsed,
+                wishlist_id=target_wl_id,
+            )
+            await state.clear()
+
+            if target_wl_id:
+                wl = await get_wishlist_by_id(target_wl_id)
+                if wl is not None:
+                    await message.answer(
+                        texts.WISHES_BULK_CREATED_AND_LINKED.format(
+                            wl_title=html.escape(wl.title), count=len(created)
+                        )
+                    )
+                    if len(created) == 1:
+                        await render_wish_detail(
+                            message,
+                            db_user,
+                            state,
+                            wish_id=created[0].id,
+                            wishlist_id=wl.id,
+                        )
+                    else:
+                        await render_wishlist_view(
+                            message, db_user, state, wl.id, page=1
+                        )
+                    return
+
+            await message.answer(
+                texts.WISHES_BULK_CREATED.format(count=len(created))
+            )
+            if len(created) == 1:
+                await render_wish_detail(
+                    message, db_user, state, wish_id=created[0].id
+                )
+            else:
+                await render_wishes_list(message, db_user, state, page=1)
+            return
+
+    # Обычный ввод — одно название
+    title = (message.text or "").strip()
+    if not title or len(title) > 150:
+        await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=kb_cancel())
+        return
+
     wish = await create_wish(
         owner_id=db_user.id,
         title=title,
@@ -218,7 +271,9 @@ async def cb_wish_delete(
     if wish is None:
         await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
         return
-    await callback.answer(texts.WISH_DELETED.format(title=wish.title), show_alert=True)
+    await callback.answer(
+        texts.WISH_DELETED.format(title=wish.title), show_alert=True
+    )
     if callback_data.wishlist_id:
         await render_wishlist_view(
             callback, db_user, state, callback_data.wishlist_id, page=1
@@ -270,13 +325,20 @@ async def process_field_name(
         await state.clear()
         await message.answer(texts.WISH_FIELDS_BULK_ADDED.format(count=added))
         await render_wish_detail(
-            message, db_user, state, wish_id=wish_id, wishlist_id=wishlist_id, page=page
+            message,
+            db_user,
+            state,
+            wish_id=wish_id,
+            wishlist_id=wishlist_id,
+            page=page,
         )
         return
 
     name = raw_html
     if not name or len(name) > 100:
-        await message.answer(texts.WISH_FIELD_NAME_TOO_LONG, reply_markup=kb_cancel())
+        await message.answer(
+            texts.WISH_FIELD_NAME_TOO_LONG, reply_markup=kb_cancel()
+        )
         return
     await state.update_data(field_name=name)
     await state.set_state(EditWishState.waiting_field_value)
@@ -344,7 +406,7 @@ async def cb_del_field(
     )
 
 
-# ---- Фото желания (опционально из карточки желания) ----
+# ---- Фото желания ----
 @router.callback_query(WishCD.filter(F.action == "set_photo"))
 async def cb_set_photo(
     callback: CallbackQuery,

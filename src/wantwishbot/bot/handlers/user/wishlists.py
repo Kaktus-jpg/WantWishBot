@@ -66,6 +66,7 @@ async def render_wishlist_view(
     state: FSMContext,
     wishlist_id: int,
     page: int = 1,
+    bot: Bot | None = None,
 ) -> None:
     wl = await get_wishlist_by_id(wishlist_id)
     if wl is None or wl.owner_id != db_user.id:
@@ -81,8 +82,22 @@ async def render_wishlist_view(
         )
     else:
         text = texts.WISHLIST_VIEW_EMPTY.format(title=html.escape(wl.title))
+
+    share_link: str | None = None
+    active_bot = bot or target.bot
+    if active_bot is not None:
+        me = await active_bot.get_me()
+        share_link = f"https://t.me/{me.username}?start=wl_{wl.share_token}"
+
     kb = kb_wishlist_view(
-        wl.id, page_items, len(wishes), safe_page, total_pages, offset
+        wl.id,
+        page_items,
+        len(wishes),
+        safe_page,
+        total_pages,
+        offset,
+        share_title=wl.title,
+        share_link=share_link,
     )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
@@ -187,9 +202,15 @@ async def cb_wishlist_view(
     callback_data: WishlistCD,
     db_user: User,
     state: FSMContext,
+    bot: Bot,
 ) -> None:
     await render_wishlist_view(
-        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+        callback,
+        db_user,
+        state,
+        callback_data.wishlist_id,
+        page=callback_data.page,
+        bot=bot,
     )
     await callback.answer()
 
@@ -243,7 +264,11 @@ async def cb_wishlist_share(
         title=html.escape(wl.title), link=link
     )
     await smart_edit_or_send(
-        callback, text, reply_markup=kb_back_to_wishlist(wl.id)
+        callback,
+        text,
+        reply_markup=kb_back_to_wishlist(
+            wl.id, share_title=wl.title, share_link=link
+        ),
     )
     await callback.answer()
 
@@ -284,6 +309,7 @@ async def cb_wishlist_pick_wish(
     callback_data: WishlistCD,
     db_user: User,
     state: FSMContext,
+    bot: Bot,
 ) -> None:
     wl = await get_wishlist_by_id(callback_data.wishlist_id)
     wish = await get_wish_by_id(callback_data.wish_id)
@@ -302,7 +328,7 @@ async def cb_wishlist_pick_wish(
         ),
         show_alert=True,
     )
-    await render_wishlist_view(callback, db_user, state, wl.id, page=1)
+    await render_wishlist_view(callback, db_user, state, wl.id, page=1, bot=bot)
 
 
 @router.callback_query(WishlistCD.filter(F.action == "new_wish"))
@@ -324,6 +350,7 @@ async def cb_wishlist_remove_wish(
     callback_data: WishlistCD,
     db_user: User,
     state: FSMContext,
+    bot: Bot,
 ) -> None:
     wl = await get_wishlist_by_id(callback_data.wishlist_id)
     if wl is None or wl.owner_id != db_user.id:
@@ -331,4 +358,4 @@ async def cb_wishlist_remove_wish(
         return
     await remove_wish_from_wishlist(wl.id, callback_data.wish_id)
     await callback.answer(texts.WISH_REMOVED_FROM_WISHLIST, show_alert=True)
-    await render_wishlist_view(callback, db_user, state, wl.id, page=1)
+    await render_wishlist_view(callback, db_user, state, wl.id, page=1, bot=bot)

@@ -56,7 +56,9 @@ async def render_add_friend_info(
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=fr_{db_user.friend_code}"
     text = texts.ADD_FRIEND_TEXT.format(link=link)
-    await smart_edit_or_send(target, text, reply_markup=kb_back_to_friends(share_link=link))
+    await smart_edit_or_send(
+        target, text, reply_markup=kb_back_to_friends(share_link=link)
+    )
 
 
 async def render_friend_wishlists(
