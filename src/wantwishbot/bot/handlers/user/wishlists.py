@@ -17,6 +17,7 @@ from wantwishbot.bot.database.requests import (
     get_wishes_not_in_wishlist,
     get_wishlist_by_id,
     get_wishlist_wishes,
+    move_wishlist_item,
     remove_wish_from_wishlist,
 )
 from wantwishbot.bot.keyboards.builders import (
@@ -24,6 +25,7 @@ from wantwishbot.bot.keyboards.builders import (
     kb_cancel,
     kb_pick_existing_wishes,
     kb_wishlist_created,
+    kb_wishlist_reorder,
     kb_wishlist_view,
     kb_wishlists_list,
 )
@@ -79,7 +81,31 @@ async def render_wishlist_view(
         )
     else:
         text = texts.WISHLIST_VIEW_EMPTY.format(title=html.escape(wl.title))
-    kb = kb_wishlist_view(wl.id, page_items, safe_page, total_pages, offset)
+    kb = kb_wishlist_view(
+        wl.id, page_items, len(wishes), safe_page, total_pages, offset
+    )
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+async def render_wishlist_reorder(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    wishlist_id: int,
+    page: int = 1,
+) -> None:
+    wl = await get_wishlist_by_id(wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.wishlist_reorder)
+    wishes = await get_wishlist_wishes(wl.id)
+    page_items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    text = texts.WISHLIST_REORDER_HEADER.format(title=html.escape(wl.title))
+    kb = kb_wishlist_reorder(
+        wl.id, page_items, len(wishes), safe_page, total_pages, offset
+    )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
@@ -164,6 +190,38 @@ async def cb_wishlist_view(
 ) -> None:
     await render_wishlist_view(
         callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "reorder"))
+async def cb_wishlist_reorder(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_wishlist_reorder(
+        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action.in_({"move_up", "move_down"})))
+async def cb_wishlist_move(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    direction = "up" if callback_data.action == "move_up" else "down"
+    await move_wishlist_item(wl.id, callback_data.wish_id, direction)
+    await render_wishlist_reorder(
+        callback, db_user, state, wl.id, page=callback_data.page
     )
     await callback.answer()
 

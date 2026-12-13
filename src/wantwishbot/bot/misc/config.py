@@ -29,7 +29,9 @@ def create_storage() -> BaseStorage:
             logger.info("Using RedisStorage: %s", REDIS_URL)
             return RedisStorage.from_url(REDIS_URL)
         except Exception as exc:
-            logger.warning("Failed to init RedisStorage (%s), falling back to MemoryStorage", exc)
+            logger.warning(
+                "Failed to init RedisStorage (%s), falling back to MemoryStorage", exc
+            )
     logger.info("Using MemoryStorage for FSM")
     return MemoryStorage()
 

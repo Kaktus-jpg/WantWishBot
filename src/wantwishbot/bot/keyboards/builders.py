@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from urllib.parse import quote
 
+from aiogram.enums import ButtonStyle
 from wantwishbot.bot.database.models import User, Wish, Wishlist
 from wantwishbot.bot.keyboards.callbacks import (
     AdminCD,
@@ -21,7 +23,6 @@ def _btn(
     style: str | None = None,
     emoji_key: str | None = None,
 ) -> InlineKeyboardButton:
-    """Создаёт InlineKeyboardButton с поддержкой style (Bot API 10.x / aiogram 3.34.0) и премиум-эмодзи."""
     icon_id = texts.EMOJI_IDS.get(emoji_key) if emoji_key else None
     kwargs: dict[str, str] = {}
     if style is not None:
@@ -142,6 +143,7 @@ def kb_wishlists_list(
 def kb_wishlist_view(
     wishlist_id: int,
     wishes: list[Wish],
+    total_wishes: int,
     page: int,
     total_pages: int,
     offset: int,
@@ -175,18 +177,27 @@ def kb_wishlist_view(
             )
         ]
     )
+    if total_wishes >= 2:
+        rows.append(
+            [
+                _btn(
+                    texts.BTN_REORDER_WISHLIST,
+                    WishlistCD(
+                        action="reorder", wishlist_id=wishlist_id, page=page
+                    ).pack(),
+                )
+            ]
+        )
     rows.append(
         [
             _btn(
                 texts.BTN_SHARE_WISHLIST,
                 WishlistCD(action="share", wishlist_id=wishlist_id).pack(),
-                style="primary",
                 emoji_key="share",
             ),
             _btn(
                 texts.BTN_DELETE_WISHLIST,
                 WishlistCD(action="delete", wishlist_id=wishlist_id).pack(),
-                style="danger",
                 emoji_key="delete",
             ),
         ]
@@ -213,6 +224,82 @@ def kb_wishlist_view(
         ).pack(),
         next_cb=WishlistCD(
             action="view", wishlist_id=wishlist_id, page=page + 1
+        ).pack(),
+    )
+    if pag:
+        rows.append(pag)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_wishlist_reorder(
+    wishlist_id: int,
+    wishes: list[Wish],
+    total_wishes: int,
+    page: int,
+    total_pages: int,
+    offset: int,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, w in enumerate(wishes, start=offset):
+        global_num = idx + 1
+        row: list[InlineKeyboardButton] = [
+            _btn(
+                f"{global_num}. {w.title}",
+                MenuCD(action="noop").pack(),
+            )
+        ]
+        if idx > 0:
+            row.append(
+                _btn(
+                    texts.BTN_MOVE_UP,
+                    WishlistCD(
+                        action="move_up",
+                        wishlist_id=wishlist_id,
+                        wish_id=w.id,
+                        page=page,
+                    ).pack(),
+                )
+            )
+        if idx < total_wishes - 1:
+            row.append(
+                _btn(
+                    texts.BTN_MOVE_DOWN,
+                    WishlistCD(
+                        action="move_down",
+                        wishlist_id=wishlist_id,
+                        wish_id=w.id,
+                        page=page,
+                    ).pack(),
+                )
+            )
+        rows.append(row)
+
+    rows.append(
+        [
+            _btn(
+                texts.BTN_DONE_REORDER,
+                WishlistCD(action="view", wishlist_id=wishlist_id, page=page).pack(),
+                style="success",
+            )
+        ]
+    )
+    rows.append(
+        [
+            _btn(
+                texts.BTN_MAIN_MENU,
+                MenuCD(action="main").pack(),
+                emoji_key="home",
+            )
+        ]
+    )
+    pag = _pagination_row(
+        page=page,
+        total_pages=total_pages,
+        prev_cb=WishlistCD(
+            action="reorder", wishlist_id=wishlist_id, page=page - 1
+        ).pack(),
+        next_cb=WishlistCD(
+            action="reorder", wishlist_id=wishlist_id, page=page + 1
         ).pack(),
     )
     if pag:
@@ -382,10 +469,69 @@ def kb_wishes_list(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def kb_wish_detail(wish: Wish, wishlist_id: int = 0, page: int = 1) -> InlineKeyboardMarkup:
-    rows: list[list[InlineKeyboardButton]] = []
-    toggle_text = texts.BTN_MARK_ACTIVE if wish.is_fulfilled else texts.BTN_MARK_FULFILLED
-    toggle_style = "primary" if wish.is_fulfilled else "success"
+def kb_wish_detail(
+    wish: Wish, wishlist_id: int = 0, page: int = 1
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            _btn(
+                texts.BTN_ADD_FIELD,
+                WishCD(
+                    action="add_field",
+                    wish_id=wish.id,
+                    wishlist_id=wishlist_id,
+                    page=page,
+                ).pack(),
+                style="primary",
+                emoji_key="add",
+            )
+        ]
+    ]
+
+    photo_row: list[InlineKeyboardButton] = [
+        _btn(
+            texts.BTN_CHANGE_PHOTO if wish.photo_file_id else texts.BTN_ADD_PHOTO,
+            WishCD(
+                action="set_photo",
+                wish_id=wish.id,
+                wishlist_id=wishlist_id,
+                page=page,
+            ).pack(),
+        )
+    ]
+    if wish.photo_file_id:
+        photo_row.append(
+            _btn(
+                texts.BTN_REMOVE_PHOTO,
+                WishCD(
+                    action="del_photo",
+                    wish_id=wish.id,
+                    wishlist_id=wishlist_id,
+                    page=page,
+                ).pack(),
+            )
+        )
+    rows.append(photo_row)
+
+    if wish.fields:
+        rows.append(
+            [
+                _btn(
+                    texts.BTN_MANAGE_FIELDS,
+                    WishCD(
+                        action="manage_fields",
+                        wish_id=wish.id,
+                        wishlist_id=wishlist_id,
+                        page=page,
+                    ).pack(),
+                )
+            ]
+        )
+
+    toggle_text = (
+        texts.BTN_MARK_ACTIVE if wish.is_fulfilled else texts.BTN_MARK_FULFILLED
+    )
+    toggle_style = None # toggle_style = "primary" if wish.is_fulfilled else "success"
     rows.append(
         [
             _btn(
@@ -401,6 +547,7 @@ def kb_wish_detail(wish: Wish, wishlist_id: int = 0, page: int = 1) -> InlineKey
             )
         ]
     )
+
     if wishlist_id:
         rows.append(
             [
@@ -415,6 +562,7 @@ def kb_wish_detail(wish: Wish, wishlist_id: int = 0, page: int = 1) -> InlineKey
                 )
             ]
         )
+
     rows.append(
         [
             _btn(
@@ -425,11 +573,11 @@ def kb_wish_detail(wish: Wish, wishlist_id: int = 0, page: int = 1) -> InlineKey
                     wishlist_id=wishlist_id,
                     page=page,
                 ).pack(),
-                style="danger",
                 emoji_key="delete",
             )
         ]
     )
+
     if wishlist_id:
         rows.append(
             [
@@ -460,6 +608,43 @@ def kb_wish_detail(wish: Wish, wishlist_id: int = 0, page: int = 1) -> InlineKey
                 ),
             ]
         )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_manage_wish_fields(
+    wish: Wish, wishlist_id: int = 0, page: int = 1
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for field in wish.fields:
+        rows.append(
+            [
+                _btn(
+                    f"❌ {field.name}",
+                    WishCD(
+                        action="del_field",
+                        wish_id=wish.id,
+                        wishlist_id=wishlist_id,
+                        field_id=field.id,
+                        page=page,
+                    ).pack(),
+                    style="danger",
+                )
+            ]
+        )
+    rows.append(
+        [
+            _btn(
+                texts.BTN_BACK_TO_WISH,
+                WishCD(
+                    action="view",
+                    wish_id=wish.id,
+                    wishlist_id=wishlist_id,
+                    page=page,
+                ).pack(),
+                emoji_key="back",
+            )
+        ]
+    )
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -733,23 +918,36 @@ def kb_friend_wishlists(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def kb_back_to_friends() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
+def kb_back_to_friends(share_link: str | None = None) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if share_link:
+        full_text = texts.FRIEND_SHARE_INVITE_TEXT.format(link=share_link)
+        share_url = f"https://t.me/share/url?url={quote(full_text)}"
+        rows.append(
             [
-                _btn(
-                    texts.BTN_BACK,
-                    MenuCD(action="friends", page=1).pack(),
-                    emoji_key="back",
-                ),
-                _btn(
-                    texts.BTN_MAIN_MENU,
-                    MenuCD(action="main").pack(),
-                    emoji_key="home",
-                ),
+                InlineKeyboardButton(
+                    text=texts.BTN_SHARE_FRIEND_LINK,
+                    icon_custom_emoji_id=texts.EMOJI_IDS.get("share"),
+                    url=share_url,
+                    style=ButtonStyle.PRIMARY,
+                )
             ]
+        )
+    rows.append(
+        [
+            _btn(
+                texts.BTN_BACK,
+                MenuCD(action="friends", page=1).pack(),
+                emoji_key="back",
+            ),
+            _btn(
+                texts.BTN_MAIN_MENU,
+                MenuCD(action="main").pack(),
+                emoji_key="home",
+            ),
         ]
     )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def kb_profile() -> InlineKeyboardMarkup:
@@ -767,7 +965,7 @@ def kb_profile() -> InlineKeyboardMarkup:
 
 
 # ==============================================================================
-# Служебные (Пропустить / Отмена)
+# Служебные
 # ==============================================================================
 def kb_cancel() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
@@ -779,27 +977,6 @@ def kb_cancel() -> InlineKeyboardMarkup:
                     style="danger",
                 )
             ]
-        ]
-    )
-
-
-def kb_skip_or_cancel(step: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                _btn(
-                    texts.BTN_SKIP,
-                    MenuCD(action=f"skip_{step}").pack(),
-                    style="primary",
-                )
-            ],
-            [
-                _btn(
-                    texts.BTN_CANCEL,
-                    MenuCD(action="cancel").pack(),
-                    style="danger",
-                )
-            ],
         ]
     )
 

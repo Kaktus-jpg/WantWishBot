@@ -11,7 +11,7 @@ ADMIN_IDS: set[int] = {
 }
 REDIS_URL: str = os.getenv("REDIS_URL", "").strip()
 DATABASE_URL: str = os.getenv(
-    "DATABASE_URL", "sqlite+aiosqlite:///wantwishbot.db"
+    "DATABASE_URL", "sqlite+aiosqlite:///data/wantwishbot.sqlite3"
 ).strip()
 
 ITEMS_PER_PAGE: int = 5

@@ -56,7 +56,7 @@ async def render_add_friend_info(
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=fr_{db_user.friend_code}"
     text = texts.ADD_FRIEND_TEXT.format(link=link)
-    await smart_edit_or_send(target, text, reply_markup=kb_back_to_friends())
+    await smart_edit_or_send(target, text, reply_markup=kb_back_to_friends(share_link=link))
 
 
 async def render_friend_wishlists(
@@ -83,7 +83,6 @@ async def render_friend_wishlists(
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
-# ---- Команды ----
 @router.message(Command("friends"))
 async def cmd_friends(message: Message, db_user: User, state: FSMContext) -> None:
     await render_friends_list(message, db_user, state, page=1)
@@ -94,7 +93,6 @@ async def cmd_add_friend(message: Message, db_user: User, bot: Bot) -> None:
     await render_add_friend_info(message, db_user, bot)
 
 
-# ---- Callbacks ----
 @router.callback_query(MenuCD.filter(F.action == "friends"))
 async def cb_friends(
     callback: CallbackQuery,

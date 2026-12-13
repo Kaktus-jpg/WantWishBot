@@ -11,6 +11,7 @@ from wantwishbot.bot.database.models import (
     SharedWishlistAccess,
     User,
     Wish,
+    WishField,
     Wishlist,
     WishlistItem,
 )
@@ -178,9 +179,10 @@ async def get_wishlist_wishes(wishlist_id: int) -> list[Wish]:
     async with async_session() as session:
         result = await session.execute(
             select(Wish)
+            .options(selectinload(Wish.fields))
             .join(WishlistItem, WishlistItem.wish_id == Wish.id)
             .where(WishlistItem.wishlist_id == wishlist_id)
-            .order_by(WishlistItem.added_at.asc())
+            .order_by(WishlistItem.position.asc(), WishlistItem.id.asc())
         )
         return list(result.scalars().all())
 
@@ -197,7 +199,18 @@ async def add_wish_to_wishlist(wishlist_id: int, wish_id: int) -> bool:
         )
         if existing is not None:
             return False
-        session.add(WishlistItem(wishlist_id=wishlist_id, wish_id=wish_id))
+        max_pos = await session.scalar(
+            select(func.coalesce(func.max(WishlistItem.position), -1)).where(
+                WishlistItem.wishlist_id == wishlist_id
+            )
+        )
+        session.add(
+            WishlistItem(
+                wishlist_id=wishlist_id,
+                wish_id=wish_id,
+                position=(max_pos if max_pos is not None else -1) + 1,
+            )
+        )
         await session.commit()
         return True
 
@@ -215,6 +228,43 @@ async def remove_wish_from_wishlist(wishlist_id: int, wish_id: int) -> None:
         await session.commit()
 
 
+async def move_wishlist_item(wishlist_id: int, wish_id: int, direction: str) -> bool:
+    """Перемещает желание вверх ('up') или вниз ('down') в порядке вишлиста."""
+    async with async_session() as session:
+        result = await session.execute(
+            select(WishlistItem)
+            .where(WishlistItem.wishlist_id == wishlist_id)
+            .order_by(WishlistItem.position.asc(), WishlistItem.id.asc())
+        )
+        items = list(result.scalars().all())
+        if len(items) < 2:
+            return False
+
+        # Нормализуем позиции 0..N-1
+        for i, item in enumerate(items):
+            item.position = i
+
+        idx = next((i for i, it in enumerate(items) if it.wish_id == wish_id), None)
+        if idx is None:
+            return False
+
+        if direction == "up" and idx > 0:
+            items[idx].position, items[idx - 1].position = (
+                items[idx - 1].position,
+                items[idx].position,
+            )
+        elif direction == "down" and idx < len(items) - 1:
+            items[idx].position, items[idx + 1].position = (
+                items[idx + 1].position,
+                items[idx].position,
+            )
+        else:
+            return False
+
+        await session.commit()
+        return True
+
+
 async def get_wishes_not_in_wishlist(owner_id: int, wishlist_id: int) -> list[Wish]:
     async with async_session() as session:
         subq = select(WishlistItem.wish_id).where(
@@ -229,28 +279,30 @@ async def get_wishes_not_in_wishlist(owner_id: int, wishlist_id: int) -> list[Wi
 
 
 # ==============================================================================
-# Wishes
+# Wishes & WishFields
 # ==============================================================================
 async def create_wish(
     owner_id: int,
     title: str,
-    photo_file_id: str | None = None,
-    price: str | None = None,
-    description: str | None = None,
     wishlist_id: int | None = None,
 ) -> Wish:
     async with async_session() as session:
-        wish = Wish(
-            owner_id=owner_id,
-            title=title,
-            photo_file_id=photo_file_id,
-            price=price,
-            description=description,
-        )
+        wish = Wish(owner_id=owner_id, title=title)
         session.add(wish)
         await session.flush()
         if wishlist_id is not None:
-            session.add(WishlistItem(wishlist_id=wishlist_id, wish_id=wish.id))
+            max_pos = await session.scalar(
+                select(func.coalesce(func.max(WishlistItem.position), -1)).where(
+                    WishlistItem.wishlist_id == wishlist_id
+                )
+            )
+            session.add(
+                WishlistItem(
+                    wishlist_id=wishlist_id,
+                    wish_id=wish.id,
+                    position=(max_pos if max_pos is not None else -1) + 1,
+                )
+            )
         await session.commit()
         await session.refresh(wish)
         return wish
@@ -260,6 +312,7 @@ async def get_user_wishes(owner_id: int) -> list[Wish]:
     async with async_session() as session:
         result = await session.execute(
             select(Wish)
+            .options(selectinload(Wish.fields))
             .where(Wish.owner_id == owner_id)
             .order_by(Wish.is_fulfilled.asc(), Wish.created_at.desc())
         )
@@ -269,9 +322,92 @@ async def get_user_wishes(owner_id: int) -> list[Wish]:
 async def get_wish_by_id(wish_id: int) -> Wish | None:
     async with async_session() as session:
         result = await session.execute(
-            select(Wish).options(selectinload(Wish.owner)).where(Wish.id == wish_id)
+            select(Wish)
+            .options(selectinload(Wish.owner), selectinload(Wish.fields))
+            .where(Wish.id == wish_id)
         )
         return result.scalar_one_or_none()
+
+
+async def update_wish_photo(
+    wish_id: int, owner_id: int, photo_file_id: str | None
+) -> Wish | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wish).where(and_(Wish.id == wish_id, Wish.owner_id == owner_id))
+        )
+        wish = result.scalar_one_or_none()
+        if wish is None:
+            return None
+        wish.photo_file_id = photo_file_id
+        await session.commit()
+        await session.refresh(wish)
+        return wish
+
+
+async def add_wish_field(
+    wish_id: int, owner_id: int, name: str, value: str
+) -> WishField | None:
+    async with async_session() as session:
+        wish = await session.scalar(
+            select(Wish).where(and_(Wish.id == wish_id, Wish.owner_id == owner_id))
+        )
+        if wish is None:
+            return None
+        max_pos = await session.scalar(
+            select(func.coalesce(func.max(WishField.position), -1)).where(
+                WishField.wish_id == wish_id
+            )
+        )
+        field = WishField(
+            wish_id=wish_id,
+            name=name,
+            value=value,
+            position=(max_pos if max_pos is not None else -1) + 1,
+        )
+        session.add(field)
+        await session.commit()
+        await session.refresh(field)
+        return field
+
+
+async def add_wish_fields_bulk(
+    wish_id: int, owner_id: int, fields: list[tuple[str, str]]
+) -> int:
+    async with async_session() as session:
+        wish = await session.scalar(
+            select(Wish).where(and_(Wish.id == wish_id, Wish.owner_id == owner_id))
+        )
+        if wish is None:
+            return 0
+        max_pos = await session.scalar(
+            select(func.coalesce(func.max(WishField.position), -1)).where(
+                WishField.wish_id == wish_id
+            )
+        )
+        pos = (max_pos if max_pos is not None else -1) + 1
+        for name, value in fields:
+            session.add(
+                WishField(wish_id=wish_id, name=name, value=value, position=pos)
+            )
+            pos += 1
+        await session.commit()
+        return len(fields)
+
+
+async def delete_wish_field(field_id: int, owner_id: int) -> bool:
+    async with async_session() as session:
+        result = await session.execute(
+            select(WishField)
+            .join(Wish, Wish.id == WishField.wish_id)
+            .where(and_(WishField.id == field_id, Wish.owner_id == owner_id))
+        )
+        field = result.scalar_one_or_none()
+        if field is None:
+            return False
+        await session.delete(field)
+        await session.commit()
+        return True
 
 
 async def toggle_wish_fulfilled(wish_id: int, owner_id: int) -> Wish | None:
@@ -302,14 +438,6 @@ async def delete_wish(wish_id: int, owner_id: int) -> Wish | None:
 
 
 async def reserve_wish(wish_id: int, user_id: int) -> str:
-    """
-    Возвращает код результата:
-    - 'own' — попытка забронировать своё желание
-    - 'not_found' — желание не найдено
-    - 'already_reserved' — уже забронировано кем-то другим
-    - 'reserved' — успешно забронировано
-    - 'unreserved' — бронь снята этим же пользователем
-    """
     async with async_session() as session:
         result = await session.execute(select(Wish).where(Wish.id == wish_id))
         wish = result.scalar_one_or_none()
@@ -410,7 +538,6 @@ async def get_friends(user_id: int) -> list[User]:
 async def get_shared_wishlists_of_friend(
     viewer_id: int, friend_id: int
 ) -> list[Wishlist]:
-    """Возвращает вишлисты друга, которыми он поделился (к которым viewer уже получил доступ)."""
     async with async_session() as session:
         result = await session.execute(
             select(Wishlist)

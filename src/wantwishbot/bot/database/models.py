@@ -32,7 +32,9 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    tg_id: Mapped[int] = mapped_column(BigInteger, unique=True, index=True, nullable=False)
+    tg_id: Mapped[int] = mapped_column(
+        BigInteger, unique=True, index=True, nullable=False
+    )
     first_name: Mapped[str] = mapped_column(String(255), nullable=False)
     last_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     username: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -95,8 +97,6 @@ class Wish(Base):
     )
     title: Mapped[str] = mapped_column(String(150), nullable=False)
     photo_file_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    price: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    description: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_fulfilled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     reserved_by_user_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -108,9 +108,30 @@ class Wish(Base):
     owner: Mapped[User] = relationship(
         back_populates="wishes", foreign_keys=[owner_id]
     )
+    fields: Mapped[list[WishField]] = relationship(
+        back_populates="wish",
+        cascade="all, delete-orphan",
+        order_by="WishField.position.asc(), WishField.id.asc()",
+    )
     wishlist_links: Mapped[list[WishlistItem]] = relationship(
         back_populates="wish", cascade="all, delete-orphan"
     )
+
+
+class WishField(Base):
+    """Произвольная характеристика желания, которую добавляет сам пользователь."""
+
+    __tablename__ = "wish_fields"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    wish_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("wishes.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    wish: Mapped[Wish] = relationship(back_populates="fields")
 
 
 class WishlistItem(Base):
@@ -126,6 +147,7 @@ class WishlistItem(Base):
     wish_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("wishes.id", ondelete="CASCADE"), index=True, nullable=False
     )
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     added_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

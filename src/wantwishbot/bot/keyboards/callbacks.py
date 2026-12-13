@@ -9,16 +9,17 @@ class MenuCD(CallbackData, prefix="menu"):
 
 
 class WishlistCD(CallbackData, prefix="wl"):
-    action: str  # view, share, delete, add_existing, pick_wish, new_wish, remove_wish
+    action: str  # view, share, delete, add_existing, pick_wish, new_wish, remove_wish, reorder, move_up, move_down
     wishlist_id: int
     wish_id: int = 0
     page: int = 1
 
 
 class WishCD(CallbackData, prefix="wish"):
-    action: str  # view, toggle, delete
+    action: str  # view, toggle, delete, add_field, manage_fields, del_field, set_photo, del_photo
     wish_id: int
     wishlist_id: int = 0
+    field_id: int = 0
     page: int = 1
 
 
@@ -38,4 +39,4 @@ class SharedCD(CallbackData, prefix="sh"):
 
 
 class AdminCD(CallbackData, prefix="adm"):
-    action: str  # panel, stats, toggle_debug, broadcast, confirm_broadcast, cancel
+    action: str

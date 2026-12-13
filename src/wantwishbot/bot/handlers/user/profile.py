@@ -23,7 +23,11 @@ async def render_profile(
 ) -> None:
     await state.set_state(MenuState.profile)
     stats = await get_profile_stats(db_user.id)
-    username = f"@{html.escape(db_user.username)}" if db_user.username else texts.PROFILE_NO_USERNAME
+    username = (
+        f"@{html.escape(db_user.username)}"
+        if db_user.username
+        else texts.PROFILE_NO_USERNAME
+    )
     joined = db_user.created_at.strftime("%d.%m.%Y")
     text = texts.PROFILE_TEXT.format(
         full_name=html.escape(db_user.full_name),

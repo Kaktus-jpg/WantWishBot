@@ -9,9 +9,11 @@ class MenuState(StatesGroup):
     main = State()
     wishlists = State()
     wishlist_view = State()
+    wishlist_reorder = State()
     wishlist_pick_existing = State()
     wishes = State()
     wish_view = State()
+    wish_manage_fields = State()
     friends = State()
     friend_wishlists = State()
     shared_wishlist_view = State()
@@ -20,15 +22,20 @@ class MenuState(StatesGroup):
 
 
 class CreateWishlistState(StatesGroup):
-    """Пошаговое создание вишлиста."""
+    """Создание вишлиста."""
 
     waiting_title = State()
 
 
 class CreateWishState(StatesGroup):
-    """Пошаговое создание желания."""
+    """Создание желания (только название)."""
 
     waiting_title = State()
+
+
+class EditWishState(StatesGroup):
+    """Добавление характеристик и фото к уже созданному желанию."""
+
+    waiting_field_name = State()
+    waiting_field_value = State()
     waiting_photo = State()
-    waiting_price = State()
-    waiting_extra = State()
