@@ -17,8 +17,11 @@ from wantwishbot.bot.database.requests import (
     get_wishes_not_in_wishlist,
     get_wishlist_by_id,
     get_wishlist_wishes,
+    move_user_wishlist,
     move_wishlist_item,
     remove_wish_from_wishlist,
+    rename_wishlist,
+    toggle_wishlist_public,
 )
 from wantwishbot.bot.keyboards.builders import (
     kb_back_to_wishlist,
@@ -26,8 +29,10 @@ from wantwishbot.bot.keyboards.builders import (
     kb_pick_existing_wishes,
     kb_wishlist_created,
     kb_wishlist_reorder,
+    kb_wishlist_settings,
     kb_wishlist_view,
     kb_wishlists_list,
+    kb_wishlists_reorder,
 )
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
 from wantwishbot.bot.misc import texts
@@ -35,6 +40,7 @@ from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import (
     CreateWishState,
     CreateWishlistState,
+    EditWishlistState,
     MenuState,
 )
 from wantwishbot.bot.utils.helpers import paginate, smart_edit_or_send
@@ -56,8 +62,24 @@ async def render_wishlists_list(
         text = texts.WISHLISTS_HEADER.format(total=len(all_wls))
     else:
         text = texts.WISHLISTS_EMPTY
-    kb = kb_wishlists_list(page_items, safe_page, total_pages, offset)
+    kb = kb_wishlists_list(page_items, len(all_wls), safe_page, total_pages, offset)
     await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+async def render_wishlists_reorder(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    page: int = 1,
+) -> None:
+    await state.set_state(MenuState.wishlists_reorder)
+    all_wls = await get_user_wishlists(db_user.id)
+    page_items, safe_page, total_pages = paginate(all_wls, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    kb = kb_wishlists_reorder(
+        page_items, len(all_wls), safe_page, total_pages, offset
+    )
+    await smart_edit_or_send(target, texts.WISHLISTS_REORDER_HEADER, reply_markup=kb)
 
 
 async def render_wishlist_view(
@@ -66,7 +88,6 @@ async def render_wishlist_view(
     state: FSMContext,
     wishlist_id: int,
     page: int = 1,
-    bot: Bot | None = None,
 ) -> None:
     wl = await get_wishlist_by_id(wishlist_id)
     if wl is None or wl.owner_id != db_user.id:
@@ -76,19 +97,22 @@ async def render_wishlist_view(
     wishes = await get_wishlist_wishes(wl.id)
     page_items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
+    visibility = (
+        texts.WISHLIST_VISIBILITY_PUBLIC
+        if wl.is_public
+        else texts.WISHLIST_VISIBILITY_PRIVATE
+    )
     if wishes:
         text = texts.WISHLIST_VIEW_HEADER.format(
-            title=html.escape(wl.title), count=len(wishes)
+            title=html.escape(wl.title),
+            visibility=visibility,
+            count=len(wishes),
         )
     else:
-        text = texts.WISHLIST_VIEW_EMPTY.format(title=html.escape(wl.title))
-
-    share_link: str | None = None
-    active_bot = bot or target.bot
-    if active_bot is not None:
-        me = await active_bot.get_me()
-        share_link = f"https://t.me/{me.username}?start=wl_{wl.share_token}"
-
+        text = texts.WISHLIST_VIEW_EMPTY.format(
+            title=html.escape(wl.title),
+            visibility=visibility,
+        )
     kb = kb_wishlist_view(
         wl.id,
         page_items,
@@ -96,9 +120,32 @@ async def render_wishlist_view(
         safe_page,
         total_pages,
         offset,
-        share_title=wl.title,
-        share_link=share_link,
     )
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+async def render_wishlist_settings(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    wishlist_id: int,
+    page: int = 1,
+) -> None:
+    wl = await get_wishlist_by_id(wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.wishlist_settings)
+    visibility = (
+        texts.WISHLIST_VISIBILITY_PUBLIC
+        if wl.is_public
+        else texts.WISHLIST_VISIBILITY_PRIVATE
+    )
+    text = texts.WISHLIST_SETTINGS_HEADER.format(
+        title=html.escape(wl.title),
+        visibility=visibility,
+    )
+    kb = kb_wishlist_settings(wl.id, wl.is_public, page=page)
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
@@ -147,7 +194,6 @@ async def render_pick_existing_wishes(
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
-# ---- Команды ----
 @router.message(Command("wishlists"))
 async def cmd_wishlists(message: Message, db_user: User, state: FSMContext) -> None:
     await render_wishlists_list(message, db_user, state, page=1)
@@ -159,7 +205,6 @@ async def cmd_new_wishlist(message: Message, state: FSMContext) -> None:
     await message.answer(texts.WISHLIST_ASK_TITLE, reply_markup=kb_cancel())
 
 
-# ---- Callbacks ----
 @router.callback_query(MenuCD.filter(F.action == "wishlists"))
 async def cb_wishlists(
     callback: CallbackQuery,
@@ -168,6 +213,30 @@ async def cb_wishlists(
     state: FSMContext,
 ) -> None:
     await render_wishlists_list(callback, db_user, state, page=callback_data.page)
+    await callback.answer()
+
+
+@router.callback_query(MenuCD.filter(F.action == "reorder_wishlists"))
+async def cb_reorder_wishlists(
+    callback: CallbackQuery,
+    callback_data: MenuCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_wishlists_reorder(callback, db_user, state, page=callback_data.page)
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action.in_({"wl_up", "wl_down"})))
+async def cb_move_user_wishlist(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    direction = "up" if callback_data.action == "wl_up" else "down"
+    await move_user_wishlist(db_user.id, callback_data.wishlist_id, direction)
+    await render_wishlists_reorder(callback, db_user, state, page=callback_data.page)
     await callback.answer()
 
 
@@ -202,17 +271,90 @@ async def cb_wishlist_view(
     callback_data: WishlistCD,
     db_user: User,
     state: FSMContext,
-    bot: Bot,
 ) -> None:
     await render_wishlist_view(
-        callback,
-        db_user,
-        state,
-        callback_data.wishlist_id,
-        page=callback_data.page,
-        bot=bot,
+        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
     )
     await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "settings"))
+async def cb_wishlist_settings(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_wishlist_settings(
+        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "rename"))
+async def cb_wishlist_rename(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    await state.update_data(
+        edit_wishlist_id=wl.id,
+        edit_wishlist_page=callback_data.page,
+    )
+    await state.set_state(EditWishlistState.waiting_new_title)
+    await smart_edit_or_send(
+        callback,
+        texts.WISHLIST_ASK_NEW_TITLE.format(title=html.escape(wl.title)),
+        reply_markup=kb_cancel(),
+    )
+    await callback.answer()
+
+
+@router.message(EditWishlistState.waiting_new_title, F.text)
+async def process_wishlist_new_title(
+    message: Message, db_user: User, state: FSMContext
+) -> None:
+    title = (message.text or "").strip()
+    if not title or len(title) > 100:
+        await message.answer(texts.WISHLIST_TITLE_TOO_LONG, reply_markup=kb_cancel())
+        return
+    data = await state.get_data()
+    wl_id: int = data["edit_wishlist_id"]
+    page: int = data.get("edit_wishlist_page", 1)
+    wl = await rename_wishlist(wl_id, db_user.id, title)
+    await state.clear()
+    if wl is None:
+        await message.answer(texts.NOT_FOUND_TEXT)
+        return
+    await message.answer(texts.WISHLIST_RENAMED.format(title=html.escape(wl.title)))
+    await render_wishlist_settings(message, db_user, state, wl.id, page=page)
+
+
+@router.callback_query(WishlistCD.filter(F.action == "toggle_public"))
+async def cb_wishlist_toggle_public(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await toggle_wishlist_public(callback_data.wishlist_id, db_user.id)
+    if wl is None:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    msg = (
+        texts.WISHLIST_VISIBILITY_CHANGED_PUBLIC
+        if wl.is_public
+        else texts.WISHLIST_VISIBILITY_CHANGED_PRIVATE
+    )
+    await callback.answer(msg, show_alert=True)
+    await render_wishlist_settings(
+        callback, db_user, state, wl.id, page=callback_data.page
+    )
 
 
 @router.callback_query(WishlistCD.filter(F.action == "reorder"))
@@ -309,7 +451,6 @@ async def cb_wishlist_pick_wish(
     callback_data: WishlistCD,
     db_user: User,
     state: FSMContext,
-    bot: Bot,
 ) -> None:
     wl = await get_wishlist_by_id(callback_data.wishlist_id)
     wish = await get_wish_by_id(callback_data.wish_id)
@@ -328,7 +469,7 @@ async def cb_wishlist_pick_wish(
         ),
         show_alert=True,
     )
-    await render_wishlist_view(callback, db_user, state, wl.id, page=1, bot=bot)
+    await render_wishlist_view(callback, db_user, state, wl.id, page=1)
 
 
 @router.callback_query(WishlistCD.filter(F.action == "new_wish"))
@@ -350,7 +491,6 @@ async def cb_wishlist_remove_wish(
     callback_data: WishlistCD,
     db_user: User,
     state: FSMContext,
-    bot: Bot,
 ) -> None:
     wl = await get_wishlist_by_id(callback_data.wishlist_id)
     if wl is None or wl.owner_id != db_user.id:
@@ -358,4 +498,4 @@ async def cb_wishlist_remove_wish(
         return
     await remove_wish_from_wishlist(wl.id, callback_data.wish_id)
     await callback.answer(texts.WISH_REMOVED_FROM_WISHLIST, show_alert=True)
-    await render_wishlist_view(callback, db_user, state, wl.id, page=1, bot=bot)
+    await render_wishlist_view(callback, db_user, state, wl.id, page=1)

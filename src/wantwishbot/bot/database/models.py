@@ -78,6 +78,8 @@ class Wishlist(Base):
     share_token: Mapped[str] = mapped_column(
         String(32), unique=True, index=True, default=_gen_token, nullable=False
     )
+    is_public: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

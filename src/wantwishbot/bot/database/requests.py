@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import and_, delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import selectinload
 
 from wantwishbot.bot.database.engine import async_session
@@ -37,9 +37,6 @@ class DbStats:
     shared_views: int
 
 
-# ==============================================================================
-# Users
-# ==============================================================================
 async def upsert_user(
     tg_id: int,
     first_name: str,
@@ -118,12 +115,18 @@ async def get_profile_stats(user_id: int) -> ProfileStats:
         )
 
 
-# ==============================================================================
-# Wishlists
-# ==============================================================================
 async def create_wishlist(owner_id: int, title: str) -> Wishlist:
     async with async_session() as session:
-        wl = Wishlist(owner_id=owner_id, title=title)
+        max_pos = await session.scalar(
+            select(func.coalesce(func.max(Wishlist.position), -1)).where(
+                Wishlist.owner_id == owner_id
+            )
+        )
+        wl = Wishlist(
+            owner_id=owner_id,
+            title=title,
+            position=(max_pos if max_pos is not None else -1) + 1,
+        )
         session.add(wl)
         await session.commit()
         await session.refresh(wl)
@@ -135,9 +138,80 @@ async def get_user_wishlists(owner_id: int) -> list[Wishlist]:
         result = await session.execute(
             select(Wishlist)
             .where(Wishlist.owner_id == owner_id)
-            .order_by(Wishlist.created_at.desc())
+            .order_by(Wishlist.position.asc(), Wishlist.id.asc())
         )
         return list(result.scalars().all())
+
+
+async def move_user_wishlist(
+    owner_id: int, wishlist_id: int, direction: str
+) -> bool:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wishlist)
+            .where(Wishlist.owner_id == owner_id)
+            .order_by(Wishlist.position.asc(), Wishlist.id.asc())
+        )
+        items = list(result.scalars().all())
+        if len(items) < 2:
+            return False
+
+        for i, item in enumerate(items):
+            item.position = i
+
+        idx = next((i for i, wl in enumerate(items) if wl.id == wishlist_id), None)
+        if idx is None:
+            return False
+
+        if direction == "up" and idx > 0:
+            items[idx].position, items[idx - 1].position = (
+                items[idx - 1].position,
+                items[idx].position,
+            )
+        elif direction == "down" and idx < len(items) - 1:
+            items[idx].position, items[idx + 1].position = (
+                items[idx + 1].position,
+                items[idx].position,
+            )
+        else:
+            return False
+
+        await session.commit()
+        return True
+
+
+async def rename_wishlist(
+    wishlist_id: int, owner_id: int, new_title: str
+) -> Wishlist | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wishlist).where(
+                and_(Wishlist.id == wishlist_id, Wishlist.owner_id == owner_id)
+            )
+        )
+        wl = result.scalar_one_or_none()
+        if wl is None:
+            return None
+        wl.title = new_title
+        await session.commit()
+        await session.refresh(wl)
+        return wl
+
+
+async def toggle_wishlist_public(wishlist_id: int, owner_id: int) -> Wishlist | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wishlist).where(
+                and_(Wishlist.id == wishlist_id, Wishlist.owner_id == owner_id)
+            )
+        )
+        wl = result.scalar_one_or_none()
+        if wl is None:
+            return None
+        wl.is_public = not wl.is_public
+        await session.commit()
+        await session.refresh(wl)
+        return wl
 
 
 async def get_wishlist_by_id(wishlist_id: int) -> Wishlist | None:
@@ -278,9 +352,6 @@ async def get_wishes_not_in_wishlist(owner_id: int, wishlist_id: int) -> list[Wi
         return list(result.scalars().all())
 
 
-# ==============================================================================
-# Wishes & WishFields
-# ==============================================================================
 async def create_wish(
     owner_id: int,
     title: str,
@@ -313,7 +384,6 @@ async def create_wishes_bulk(
     items: list[tuple[str, list[tuple[str, str]]]],
     wishlist_id: int | None = None,
 ) -> list[Wish]:
-    """Создаёт сразу несколько желаний с характеристиками и привязывает их к вишлисту."""
     async with async_session() as session:
         pos = 0
         if wishlist_id is not None:
@@ -367,6 +437,22 @@ async def get_wish_by_id(wish_id: int) -> Wish | None:
             .where(Wish.id == wish_id)
         )
         return result.scalar_one_or_none()
+
+
+async def rename_wish(
+    wish_id: int, owner_id: int, new_title: str
+) -> Wish | None:
+    async with async_session() as session:
+        result = await session.execute(
+            select(Wish).where(and_(Wish.id == wish_id, Wish.owner_id == owner_id))
+        )
+        wish = result.scalar_one_or_none()
+        if wish is None:
+            return None
+        wish.title = new_title
+        await session.commit()
+        await session.refresh(wish)
+        return wish
 
 
 async def update_wish_photo(
@@ -435,6 +521,48 @@ async def add_wish_fields_bulk(
         return len(fields)
 
 
+async def move_wish_field(
+    wish_id: int, owner_id: int, field_id: int, direction: str
+) -> bool:
+    async with async_session() as session:
+        wish = await session.scalar(
+            select(Wish).where(and_(Wish.id == wish_id, Wish.owner_id == owner_id))
+        )
+        if wish is None:
+            return False
+        result = await session.execute(
+            select(WishField)
+            .where(WishField.wish_id == wish_id)
+            .order_by(WishField.position.asc(), WishField.id.asc())
+        )
+        items = list(result.scalars().all())
+        if len(items) < 2:
+            return False
+
+        for i, item in enumerate(items):
+            item.position = i
+
+        idx = next((i for i, f in enumerate(items) if f.id == field_id), None)
+        if idx is None:
+            return False
+
+        if direction == "up" and idx > 0:
+            items[idx].position, items[idx - 1].position = (
+                items[idx - 1].position,
+                items[idx].position,
+            )
+        elif direction == "down" and idx < len(items) - 1:
+            items[idx].position, items[idx + 1].position = (
+                items[idx + 1].position,
+                items[idx].position,
+            )
+        else:
+            return False
+
+        await session.commit()
+        return True
+
+
 async def delete_wish_field(field_id: int, owner_id: int) -> bool:
     async with async_session() as session:
         result = await session.execute(
@@ -496,9 +624,6 @@ async def reserve_wish(wish_id: int, user_id: int) -> str:
         return "already_reserved"
 
 
-# ==============================================================================
-# Friends & Shared Access
-# ==============================================================================
 async def record_shared_access(viewer_id: int, wishlist_id: int) -> None:
     async with async_session() as session:
         exists = await session.scalar(
@@ -579,26 +704,47 @@ async def get_shared_wishlists_of_friend(
     viewer_id: int, friend_id: int
 ) -> list[Wishlist]:
     async with async_session() as session:
-        result = await session.execute(
-            select(Wishlist)
-            .join(
-                SharedWishlistAccess,
-                SharedWishlistAccess.wishlist_id == Wishlist.id,
-            )
-            .where(
-                and_(
-                    SharedWishlistAccess.viewer_id == viewer_id,
-                    Wishlist.owner_id == friend_id,
+        are_friends = (
+            await session.scalar(
+                select(Friendship.id).where(
+                    or_(
+                        and_(
+                            Friendship.user_id == viewer_id,
+                            Friendship.friend_id == friend_id,
+                        ),
+                        and_(
+                            Friendship.user_id == friend_id,
+                            Friendship.friend_id == viewer_id,
+                        ),
+                    )
                 )
             )
-            .order_by(Wishlist.created_at.desc())
+            is not None
+        )
+
+        shared_subq = select(SharedWishlistAccess.wishlist_id).where(
+            SharedWishlistAccess.viewer_id == viewer_id
+        )
+
+        if are_friends:
+            cond = and_(
+                Wishlist.owner_id == friend_id,
+                or_(Wishlist.is_public.is_(True), Wishlist.id.in_(shared_subq)),
+            )
+        else:
+            cond = and_(
+                Wishlist.owner_id == friend_id,
+                Wishlist.id.in_(shared_subq),
+            )
+
+        result = await session.execute(
+            select(Wishlist)
+            .where(cond)
+            .order_by(Wishlist.position.asc(), Wishlist.id.asc())
         )
         return list(result.scalars().all())
 
 
-# ==============================================================================
-# Admin stats
-# ==============================================================================
 async def get_db_stats() -> DbStats:
     async with async_session() as session:
         users = await session.scalar(select(func.count(User.id))) or 0

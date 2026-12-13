@@ -18,6 +18,8 @@ from wantwishbot.bot.database.requests import (
     get_user_wishes,
     get_wish_by_id,
     get_wishlist_by_id,
+    move_wish_field,
+    rename_wish,
     toggle_wish_fulfilled,
     update_wish_photo,
 )
@@ -26,6 +28,8 @@ from wantwishbot.bot.keyboards.builders import (
     kb_cancel,
     kb_manage_wish_fields,
     kb_wish_detail,
+    kb_wish_fields_menu,
+    kb_wish_fields_reorder,
     kb_wishes_list,
 )
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishCD
@@ -96,7 +100,45 @@ async def render_wish_detail(
     )
 
 
-# ---- Команды ----
+async def render_wish_fields_menu(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    wish_id: int,
+    wishlist_id: int = 0,
+    page: int = 1,
+) -> None:
+    wish = await get_wish_by_id(wish_id)
+    if wish is None or wish.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.wish_fields_menu)
+    text = texts.WISH_FIELDS_MENU_TEXT.format(
+        title=html.escape(wish.title),
+        details_block=format_wish_details(wish),
+    )
+    kb = kb_wish_fields_menu(wish, wishlist_id=wishlist_id, page=page)
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+async def render_wish_fields_reorder(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    wish_id: int,
+    wishlist_id: int = 0,
+    page: int = 1,
+) -> None:
+    wish = await get_wish_by_id(wish_id)
+    if wish is None or wish.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.wish_fields_reorder)
+    text = texts.WISH_FIELDS_REORDER_TEXT.format(title=html.escape(wish.title))
+    kb = kb_wish_fields_reorder(wish, wishlist_id=wishlist_id, page=page)
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
 @router.message(Command("wishes"))
 async def cmd_wishes(message: Message, db_user: User, state: FSMContext) -> None:
     await render_wishes_list(message, db_user, state, page=1)
@@ -109,7 +151,6 @@ async def cmd_add_wish(message: Message, state: FSMContext) -> None:
     await message.answer(texts.WISH_ASK_TITLE, reply_markup=kb_cancel())
 
 
-# ---- Создание желаний (1 желание или сразу список с характеристиками) ----
 @router.callback_query(MenuCD.filter(F.action == "wishes"))
 async def cb_wishes(
     callback: CallbackQuery,
@@ -141,7 +182,6 @@ async def process_wish_title(
     data = await state.get_data()
     target_wl_id: int | None = data.get("target_wishlist_id")
 
-    # Если многострочный ввод — парсим как быстрый формат (1 или несколько желаний с характеристиками)
     if "\n" in raw_html:
         parsed = parse_quick_wishes(raw_html)
         if parsed:
@@ -185,7 +225,6 @@ async def process_wish_title(
                 await render_wishes_list(message, db_user, state, page=1)
             return
 
-    # Обычный ввод — одно название
     title = (message.text or "").strip()
     if not title or len(title) > 150:
         await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=kb_cancel())
@@ -216,7 +255,6 @@ async def process_wish_title(
     await render_wish_detail(message, db_user, state, wish_id=wish.id)
 
 
-# ---- Просмотр и управление желанием ----
 @router.callback_query(WishCD.filter(F.action == "view"))
 async def cb_wish_view(
     callback: CallbackQuery,
@@ -225,6 +263,112 @@ async def cb_wish_view(
     state: FSMContext,
 ) -> None:
     await render_wish_detail(
+        callback,
+        db_user,
+        state,
+        wish_id=callback_data.wish_id,
+        wishlist_id=callback_data.wishlist_id,
+        page=callback_data.page,
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishCD.filter(F.action == "fields_menu"))
+async def cb_wish_fields_menu(
+    callback: CallbackQuery,
+    callback_data: WishCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_wish_fields_menu(
+        callback,
+        db_user,
+        state,
+        wish_id=callback_data.wish_id,
+        wishlist_id=callback_data.wishlist_id,
+        page=callback_data.page,
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishCD.filter(F.action == "rename"))
+async def cb_wish_rename(
+    callback: CallbackQuery,
+    callback_data: WishCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wish = await get_wish_by_id(callback_data.wish_id)
+    if wish is None or wish.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    await state.update_data(
+        edit_wish_id=wish.id,
+        edit_wishlist_id=callback_data.wishlist_id,
+        edit_page=callback_data.page,
+    )
+    await state.set_state(EditWishState.waiting_new_title)
+    await smart_edit_or_send(
+        callback,
+        texts.WISH_ASK_NEW_TITLE.format(title=html.escape(wish.title)),
+        reply_markup=kb_cancel(),
+    )
+    await callback.answer()
+
+
+@router.message(EditWishState.waiting_new_title, F.text)
+async def process_wish_new_title(
+    message: Message, db_user: User, state: FSMContext
+) -> None:
+    title = (message.text or "").strip()
+    if not title or len(title) > 150:
+        await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=kb_cancel())
+        return
+    data = await state.get_data()
+    wish_id: int = data["edit_wish_id"]
+    wishlist_id: int = data.get("edit_wishlist_id", 0)
+    page: int = data.get("edit_page", 1)
+    wish = await rename_wish(wish_id, db_user.id, title)
+    await state.clear()
+    if wish is None:
+        await message.answer(texts.NOT_FOUND_TEXT)
+        return
+    await message.answer(texts.WISH_RENAMED.format(title=html.escape(wish.title)))
+    await render_wish_fields_menu(
+        message, db_user, state, wish_id=wish.id, wishlist_id=wishlist_id, page=page
+    )
+
+
+@router.callback_query(WishCD.filter(F.action == "fields_reorder"))
+async def cb_wish_fields_reorder(
+    callback: CallbackQuery,
+    callback_data: WishCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_wish_fields_reorder(
+        callback,
+        db_user,
+        state,
+        wish_id=callback_data.wish_id,
+        wishlist_id=callback_data.wishlist_id,
+        page=callback_data.page,
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishCD.filter(F.action.in_({"field_up", "field_down"})))
+async def cb_move_wish_field(
+    callback: CallbackQuery,
+    callback_data: WishCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    direction = "up" if callback_data.action == "field_up" else "down"
+    await move_wish_field(
+        callback_data.wish_id, db_user.id, callback_data.field_id, direction
+    )
+    await render_wish_fields_reorder(
         callback,
         db_user,
         state,
@@ -282,7 +426,6 @@ async def cb_wish_delete(
         await render_wishes_list(callback, db_user, state, page=1)
 
 
-# ---- Произвольные характеристики желания ----
 @router.callback_query(WishCD.filter(F.action == "add_field"))
 async def cb_add_field(
     callback: CallbackQuery,
@@ -324,7 +467,7 @@ async def process_field_name(
         added = await add_wish_fields_bulk(wish_id, db_user.id, quick_fields)
         await state.clear()
         await message.answer(texts.WISH_FIELDS_BULK_ADDED.format(count=added))
-        await render_wish_detail(
+        await render_wish_fields_menu(
             message,
             db_user,
             state,
@@ -362,7 +505,7 @@ async def process_field_value(
     await add_wish_field(wish_id, db_user.id, field_name, value)
     await state.clear()
     await message.answer(texts.WISH_FIELD_ADDED.format(field_name=field_name))
-    await render_wish_detail(
+    await render_wish_fields_menu(
         message, db_user, state, wish_id=wish_id, wishlist_id=wishlist_id, page=page
     )
 
@@ -396,7 +539,7 @@ async def cb_del_field(
 ) -> None:
     await delete_wish_field(callback_data.field_id, db_user.id)
     await callback.answer(texts.WISH_FIELD_DELETED)
-    await render_wish_detail(
+    await render_wish_fields_menu(
         callback,
         db_user,
         state,
@@ -406,7 +549,6 @@ async def cb_del_field(
     )
 
 
-# ---- Фото желания ----
 @router.callback_query(WishCD.filter(F.action == "set_photo"))
 async def cb_set_photo(
     callback: CallbackQuery,
@@ -465,7 +607,7 @@ async def cb_del_photo(
 ) -> None:
     await update_wish_photo(callback_data.wish_id, db_user.id, None)
     await callback.answer(texts.WISH_PHOTO_REMOVED)
-    await render_wish_detail(
+    await render_wish_fields_menu(
         callback,
         db_user,
         state,

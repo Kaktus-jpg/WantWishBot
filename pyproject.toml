@@ -14,16 +14,19 @@ dependencies = [
     "aiosqlite>=0.20.0",
     "redis>=5.2.0",
     "greenlet>=3.5.6",
+    "alembic>=1.20.1",
 ]
 
 [dependency-groups]
 dev = [
     "black>=24.10.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "ruff>=0.8.0",
 ]
 
 [project.scripts]
-wantwishbot = "wantwishbot.bot:main"
+wantwishbot = "wantwishbot.__main__:run"
 
 [build-system]
 requires = ["hatchling"]
@@ -43,3 +46,7 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 ignore = ["E501"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
