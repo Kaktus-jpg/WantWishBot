@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import time
 from urllib.parse import urlparse
 
@@ -14,15 +13,13 @@ from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand, BotCommandScopeChat, BotCommandScopeDefault
 from aiogram.utils.chat_action import ChatActionMiddleware
 
-from wantwishbot.bot.database.engine import init_db
 from wantwishbot.bot.handlers import router as root_router
 from wantwishbot.bot.misc import texts
-from wantwishbot.bot.misc.settings import ADMIN_IDS, BOT_TOKEN, DATABASE_URL
 from wantwishbot.bot.utils.middlewares import UserSyncMiddleware
+from wantwishbot.config import ADMIN_IDS, BOT_TOKEN, DATABASE_URL, REDIS_URL
+from wantwishbot.db.engine import init_db
 
 logger = logging.getLogger("bot.entrypoint")
-
-REDIS_URL: str | None = os.getenv("REDIS_URL")
 
 
 class StartupError(RuntimeError):

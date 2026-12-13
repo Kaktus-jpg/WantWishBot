@@ -3,9 +3,9 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from wantwishbot.bot.database import engine as db_engine
 from wantwishbot.bot.database import requests as req
-from wantwishbot.bot.database.models import Base
+from wantwishbot.db import engine as db_engine
+from wantwishbot.db.models import Base
 
 
 @pytest.fixture()
