@@ -88,6 +88,8 @@ def kb_main_menu() -> InlineKeyboardMarkup:
                     MenuCD(action="wishes", page=1).pack(),
                     emoji_key="wish",
                 ),
+            ],
+            [
                 _btn(
                     texts.BTN_FRIENDS,
                     MenuCD(action="friends", page=1).pack(),
@@ -203,30 +205,20 @@ def kb_wishlist_view(
             ]
         )
 
-    action_row: list[InlineKeyboardButton] = []
-    if share_link:
-        full_text = texts.WISHLIST_SHARE_INVITE_TEXT.format(
-            title=share_title, link=share_link
-        )
-        action_row.append(_share_btn(texts.BTN_SHARE_WISHLIST, full_text))
-    else:
-        action_row.append(
+    rows.append(
+        [
             _btn(
                 texts.BTN_SHARE_WISHLIST,
                 WishlistCD(action="share", wishlist_id=wishlist_id).pack(),
-                style="primary",
                 emoji_key="share",
-            )
-        )
-    action_row.append(
-        _btn(
-            texts.BTN_DELETE_WISHLIST,
-            WishlistCD(action="delete", wishlist_id=wishlist_id).pack(),
-            style="danger",
-            emoji_key="delete",
-        )
+            ),
+            _btn(
+                texts.BTN_DELETE_WISHLIST,
+                WishlistCD(action="delete", wishlist_id=wishlist_id).pack(),
+                emoji_key="delete",
+            ),
+        ]
     )
-    rows.append(action_row)
 
     rows.append(
         [
@@ -472,7 +464,9 @@ def kb_wishes_list(
             [
                 _btn(
                     f"{idx}. {w.title}{suffix}",
-                    WishCD(action="view", wish_id=w.id, wishlist_id=0, page=page).pack(),
+                    WishCD(
+                        action="view", wish_id=w.id, wishlist_id=0, page=page
+                    ).pack(),
                 )
             ]
         )
@@ -569,7 +563,7 @@ def kb_wish_detail(
     toggle_text = (
         texts.BTN_MARK_ACTIVE if wish.is_fulfilled else texts.BTN_MARK_FULFILLED
     )
-    toggle_style = "primary" if wish.is_fulfilled else "success"
+    toggle_style = None  # toggle_style = "primary" if wish.is_fulfilled else "success"
     rows.append(
         [
             _btn(
@@ -611,7 +605,6 @@ def kb_wish_detail(
                     wishlist_id=wishlist_id,
                     page=page,
                 ).pack(),
-                style="danger",
                 emoji_key="delete",
             )
         ]
@@ -622,7 +615,9 @@ def kb_wish_detail(
             [
                 _btn(
                     texts.BTN_BACK_TO_WISHLIST,
-                    WishlistCD(action="view", wishlist_id=wishlist_id, page=page).pack(),
+                    WishlistCD(
+                        action="view", wishlist_id=wishlist_id, page=page
+                    ).pack(),
                     emoji_key="back",
                 ),
                 _btn(
@@ -666,7 +661,6 @@ def kb_manage_wish_fields(
                         field_id=field.id,
                         page=page,
                     ).pack(),
-                    style="danger",
                 )
             ]
         )
