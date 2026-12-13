@@ -93,6 +93,11 @@ async def cmd_start(
     await show_main_menu(message, db_user, state)
 
 
+@router.message(Command("help"))
+async def cmd_help(message: Message) -> None:
+    await message.answer(texts.HELP_TEXT, reply_markup=kb_main_menu())
+
+
 @router.message(Command("cancel"))
 async def cmd_cancel(message: Message, db_user: User, state: FSMContext) -> None:
     current_state = await state.get_state()

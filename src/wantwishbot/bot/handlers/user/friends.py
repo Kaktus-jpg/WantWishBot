@@ -207,6 +207,16 @@ async def cmd_friends(message: Message, db_user: User, state: FSMContext) -> Non
     await render_friends_list(message, db_user, state, page=1, tab="friends")
 
 
+@router.message(Command("following"))
+async def cmd_following(message: Message, db_user: User, state: FSMContext) -> None:
+    await render_friends_list(message, db_user, state, page=1, tab="following")
+
+
+@router.message(Command("followers"))
+async def cmd_followers(message: Message, db_user: User, state: FSMContext) -> None:
+    await render_friends_list(message, db_user, state, page=1, tab="followers")
+
+
 @router.message(Command("addfriend"))
 async def cmd_add_friend(message: Message, db_user: User, bot: Bot) -> None:
     await render_add_friend_info(message, db_user, bot)
