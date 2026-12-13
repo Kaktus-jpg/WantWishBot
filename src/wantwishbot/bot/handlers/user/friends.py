@@ -7,27 +7,33 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
-from wantwishbot.bot.database.models import User
-from wantwishbot.bot.database.requests import (
-    add_friendship,
-    get_friends,
-    get_shared_wishlists_of_friend,
-    get_user_by_id,
-    remove_friendship,
-)
 from wantwishbot.bot.handlers.user.shared import render_shared_wishlist
-from wantwishbot.bot.keyboards.builders import (
-    kb_back_to_friends,
-    kb_friend_wishlists,
-    kb_friends_list,
-)
+from wantwishbot.bot.keyboards.builders import kb_back_to_friends
 from wantwishbot.bot.keyboards.callbacks import FriendCD, MenuCD
+from wantwishbot.bot.keyboards.friends import kb_relation_wishlists, kb_relations_list
 from wantwishbot.bot.misc import texts
-from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import MenuState
-from wantwishbot.bot.utils.helpers import paginate, smart_edit_or_send
+from wantwishbot.bot.utils.helpers import smart_edit_or_send
+from wantwishbot.config import ITEMS_PER_PAGE
+from wantwishbot.db.models import User
+from wantwishbot.db.repositories.relations import (
+    follow_user,
+    get_relation_status,
+    get_relations_summary,
+    get_shared_wishlists_of_friend,
+    unfollow_user,
+)
+from wantwishbot.db.repositories.users import get_user_by_id
+from wantwishbot.services.parsers import paginate
 
 router = Router(name="user_friends")
+
+_STATUS_LABELS: dict[str, str] = {
+    "friends": "Взаимные друзья",
+    "following": "Вы подписаны",
+    "follower": "Подписан(а) на вас",
+    "none": "Нет связи",
+}
 
 
 async def render_friends_list(
@@ -35,17 +41,49 @@ async def render_friends_list(
     db_user: User,
     state: FSMContext,
     page: int = 1,
+    tab: str = "friends",
 ) -> None:
     await state.set_state(MenuState.friends)
-    friends = await get_friends(db_user.id)
-    page_items, safe_page, total_pages = paginate(friends, page, ITEMS_PER_PAGE)
-    offset = (safe_page - 1) * ITEMS_PER_PAGE
-    if friends:
-        text = texts.FRIENDS_HEADER.format(total=len(friends))
+    summary = await get_relations_summary(db_user.id)
+
+    if tab == "following":
+        users = summary.following
+        header = (
+            f"<b>Подписки ({len(users)})</b>\n\n"
+            "Люди, на которых вы подписаны, но они ещё не подписались в ответ."
+            if users
+            else "<b>Подписки</b>\n\nВы пока ни на кого не подписаны в одностороннем порядке."
+        )
+    elif tab == "followers":
+        users = summary.followers
+        header = (
+            f"<b>Подписчики ({len(users)})</b>\n\n"
+            "Люди, которые подписались на вас. Подпишитесь в ответ, чтобы стать друзьями."
+            if users
+            else "<b>Подписчики</b>\n\nПока нет новых подписчиков."
+        )
     else:
-        text = texts.FRIENDS_EMPTY
-    kb = kb_friends_list(page_items, safe_page, total_pages, offset)
-    await smart_edit_or_send(target, text, reply_markup=kb)
+        tab = "friends"
+        users = summary.friends
+        header = (
+            texts.FRIENDS_HEADER.format(total=len(users))
+            if users
+            else texts.FRIENDS_EMPTY
+        )
+
+    page_items, safe_page, total_pages = paginate(users, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    kb = kb_relations_list(
+        items=page_items,
+        tab=tab,
+        friends_count=len(summary.friends),
+        following_count=len(summary.following),
+        followers_count=len(summary.followers),
+        page=safe_page,
+        total_pages=total_pages,
+        offset=offset,
+    )
+    await smart_edit_or_send(target, header, reply_markup=kb)
 
 
 async def render_add_friend_info(
@@ -67,27 +105,44 @@ async def render_friend_wishlists(
     state: FSMContext,
     friend_id: int,
     page: int = 1,
+    tab: str = "friends",
 ) -> None:
     friend = await get_user_by_id(friend_id)
     if friend is None:
         await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
         return
     await state.set_state(MenuState.friend_wishlists)
+    status = await get_relation_status(db_user.id, friend.id)
     wishlists = await get_shared_wishlists_of_friend(db_user.id, friend.id)
     page_items, safe_page, total_pages = paginate(wishlists, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
     name = html.escape(friend.display_label)
+    status_label = _STATUS_LABELS[status]
     if wishlists:
-        text = texts.FRIEND_WISHLISTS_HEADER.format(name=name)
+        text = (
+            f"{texts.FRIEND_WISHLISTS_HEADER.format(name=name)}\n"
+            f"Статус: <i>{status_label}</i>"
+        )
     else:
-        text = texts.FRIEND_WISHLISTS_EMPTY.format(name=name)
-    kb = kb_friend_wishlists(friend.id, page_items, safe_page, total_pages, offset)
+        text = (
+            f"{texts.FRIEND_WISHLISTS_EMPTY.format(name=name)}\n"
+            f"Статус: <i>{status_label}</i>"
+        )
+    kb = kb_relation_wishlists(
+        friend_id=friend.id,
+        status=status,
+        tab=tab,
+        wishlists=page_items,
+        page=safe_page,
+        total_pages=total_pages,
+        offset=offset,
+    )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
 @router.message(Command("friends"))
 async def cmd_friends(message: Message, db_user: User, state: FSMContext) -> None:
-    await render_friends_list(message, db_user, state, page=1)
+    await render_friends_list(message, db_user, state, page=1, tab="friends")
 
 
 @router.message(Command("addfriend"))
@@ -102,7 +157,22 @@ async def cb_friends(
     db_user: User,
     state: FSMContext,
 ) -> None:
-    await render_friends_list(callback, db_user, state, page=callback_data.page)
+    await render_friends_list(
+        callback, db_user, state, page=callback_data.page, tab="friends"
+    )
+    await callback.answer()
+
+
+@router.callback_query(FriendCD.filter(F.action == "tab"))
+async def cb_friends_tab(
+    callback: CallbackQuery,
+    callback_data: FriendCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_friends_list(
+        callback, db_user, state, page=callback_data.page, tab=callback_data.tab
+    )
     await callback.answer()
 
 
@@ -122,9 +192,41 @@ async def cb_friend_view(
     state: FSMContext,
 ) -> None:
     await render_friend_wishlists(
-        callback, db_user, state, callback_data.friend_id, page=callback_data.page
+        callback,
+        db_user,
+        state,
+        callback_data.friend_id,
+        page=callback_data.page,
+        tab=callback_data.tab,
     )
     await callback.answer()
+
+
+@router.callback_query(FriendCD.filter(F.action == "follow_back"))
+async def cb_friend_follow_back(
+    callback: CallbackQuery,
+    callback_data: FriendCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    target = await get_user_by_id(callback_data.friend_id)
+    if target is None:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    new_status = await follow_user(db_user.id, target.id)
+    if new_status == "friends":
+        await callback.answer(
+            f"Вы и {target.display_label} теперь взаимные друзья!", show_alert=True
+        )
+        next_tab = "friends"
+    else:
+        await callback.answer(
+            f"Вы подписались на {target.display_label}.", show_alert=True
+        )
+        next_tab = "following"
+    await render_friend_wishlists(
+        callback, db_user, state, target.id, page=1, tab=next_tab
+    )
 
 
 @router.callback_query(FriendCD.filter(F.action == "remove"))
@@ -134,9 +236,11 @@ async def cb_friend_remove(
     db_user: User,
     state: FSMContext,
 ) -> None:
-    await remove_friendship(db_user.id, callback_data.friend_id)
+    await unfollow_user(db_user.id, callback_data.friend_id)
     await callback.answer(texts.FRIEND_REMOVED, show_alert=True)
-    await render_friends_list(callback, db_user, state, page=1)
+    await render_friends_list(
+        callback, db_user, state, page=1, tab=callback_data.tab
+    )
 
 
 @router.callback_query(FriendCD.filter(F.action == "add_owner"))
@@ -153,10 +257,12 @@ async def cb_add_owner_as_friend(
     if owner.id == db_user.id:
         await callback.answer(texts.FRIEND_CANNOT_ADD_SELF, show_alert=True)
         return
-    await add_friendship(db_user.id, owner.id, mutual=False)
-    await callback.answer(
-        texts.FRIEND_ADDED_ALERT.format(name=owner.display_label), show_alert=True
-    )
+    new_status = await follow_user(db_user.id, owner.id)
+    if new_status == "friends":
+        alert = f"Вы и {owner.display_label} теперь взаимные друзья!"
+    else:
+        alert = f"Вы подписались на {owner.display_label}."
+    await callback.answer(alert, show_alert=True)
     if callback_data.wishlist_id:
         await render_shared_wishlist(
             callback, db_user, state, callback_data.wishlist_id, page=1

@@ -24,10 +24,11 @@ class WishCD(CallbackData, prefix="wish"):
 
 
 class FriendCD(CallbackData, prefix="fr"):
-    action: str
+    action: str  # tab, add_info, view, follow_back, remove, add_owner
     friend_id: int = 0
     wishlist_id: int = 0
     page: int = 1
+    tab: str = "friends"  # friends | following | followers
 
 
 class SharedCD(CallbackData, prefix="sh"):
