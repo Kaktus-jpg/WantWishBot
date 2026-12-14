@@ -21,7 +21,7 @@ def add_access_button_to_settings(
     rows = [list(row) for row in kb.inline_keyboard]
     access_row = [
         _btn(
-            "Кто имеет доступ",
+            texts.BTN_WHO_HAS_ACCESS,
             WishlistCD(action="access", wishlist_id=wishlist_id, page=1).pack(),
             emoji_key="friends",
         )
@@ -40,14 +40,16 @@ def kb_wishlist_access_list(
 ) -> InlineKeyboardMarkup:
     nick_map = nicknames or {}
     rows: list[list[InlineKeyboardButton]] = []
+    blocked_mark = texts.raw_em("blocked")
+    allowed_mark = texts.raw_em("done")
 
     for entry in entries:
         label = nick_map.get(entry.user.id) or entry.user.display_label
         if entry.is_restricted:
-            btn_text = f"🚫 {label} (ограничен)"
+            btn_text = f"{blocked_mark} {label} (ограничен)"
         else:
             badge = _SOURCE_BADGE[entry.source]
-            btn_text = f"✅ {label} ({badge})"
+            btn_text = f"{allowed_mark} {label} ({badge})"
         rows.append(
             [
                 _btn(

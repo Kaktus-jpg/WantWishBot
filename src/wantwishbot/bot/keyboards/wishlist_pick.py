@@ -28,9 +28,11 @@ def kb_pick_existing_wishes_multi(
     offset: int,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
+    selected_mark = texts.raw_em("selected")
+    unselected_mark = texts.raw_em("unselected")
 
     for idx, wish in enumerate(wishes, start=offset + 1):
-        mark = "☑️" if wish.id in selected_ids else "⬜"
+        mark = selected_mark if wish.id in selected_ids else unselected_mark
         rows.append(
             [
                 _btn(
@@ -49,13 +51,13 @@ def kb_pick_existing_wishes_multi(
         rows.append(
             [
                 _btn(
-                    f"Выбрать все ({total_available})",
+                    texts.BTN_PICK_ALL.format(count=total_available),
                     WishlistCD(
                         action="pick_all", wishlist_id=wishlist_id, page=page
                     ).pack(),
                 ),
                 _btn(
-                    "Сбросить выбор",
+                    texts.BTN_PICK_CLEAR,
                     WishlistCD(
                         action="pick_clear", wishlist_id=wishlist_id, page=page
                     ).pack(),
@@ -68,7 +70,7 @@ def kb_pick_existing_wishes_multi(
         rows.append(
             [
                 _btn(
-                    f"Добавить выбранные ({count})",
+                    texts.BTN_PICK_CONFIRM.format(count=count),
                     WishlistCD(
                         action="pick_confirm", wishlist_id=wishlist_id, page=page
                     ).pack(),

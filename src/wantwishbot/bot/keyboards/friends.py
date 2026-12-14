@@ -24,7 +24,7 @@ def kb_relations_list(
     rows: list[list[InlineKeyboardButton]] = [
         [
             _btn(
-                f"Друзья ({friends_count})",
+                f"{texts.BTN_TAB_FRIENDS} ({friends_count})",
                 FriendCD(action="tab", tab="friends", page=1).pack(),
                 style="primary" if tab == "friends" else None,
                 emoji_key="friends",
@@ -32,12 +32,12 @@ def kb_relations_list(
         ],
         [
             _btn(
-                f"Подписки ({following_count})",
+                f"{texts.BTN_TAB_FOLLOWING} ({following_count})",
                 FriendCD(action="tab", tab="following", page=1).pack(),
                 style="primary" if tab == "following" else None,
             ),
             _btn(
-                f"Подписчики ({followers_count})",
+                f"{texts.BTN_TAB_FOLLOWERS} ({followers_count})",
                 FriendCD(action="tab", tab="followers", page=1).pack(),
                 style="primary" if tab == "followers" else None,
             ),
@@ -118,7 +118,7 @@ def kb_relation_wishlists(
         rows.append(
             [
                 _btn(
-                    "Подписаться в ответ (стать друзьями)",
+                    texts.BTN_FOLLOW_BACK,
                     FriendCD(
                         action="follow_back", friend_id=friend_id, tab=tab
                     ).pack(),
@@ -131,7 +131,7 @@ def kb_relation_wishlists(
     rows.append(
         [
             _btn(
-                "Настройки",
+                texts.BTN_WISHLIST_SETTINGS,
                 FriendCD(
                     action="settings", friend_id=friend_id, page=page, tab=tab
                 ).pack(),
@@ -181,7 +181,7 @@ def kb_relation_settings(
     rows: list[list[InlineKeyboardButton]] = [
         [
             _btn(
-                "Изменить ник" if has_nickname else "Задать ник",
+                texts.BTN_CHANGE_NICK if has_nickname else texts.BTN_SET_NICK,
                 FriendCD(
                     action="set_nick", friend_id=friend_id, page=page, tab=tab
                 ).pack(),
@@ -194,7 +194,7 @@ def kb_relation_settings(
         rows.append(
             [
                 _btn(
-                    "Убрать ник",
+                    texts.BTN_CLEAR_NICK,
                     FriendCD(
                         action="clear_nick", friend_id=friend_id, page=page, tab=tab
                     ).pack(),
@@ -207,7 +207,7 @@ def kb_relation_settings(
         rows.append(
             [
                 _btn(
-                    "Подписаться в ответ (стать друзьями)",
+                    texts.BTN_FOLLOW_BACK,
                     FriendCD(
                         action="follow_back", friend_id=friend_id, tab=tab
                     ).pack(),
@@ -220,7 +220,7 @@ def kb_relation_settings(
         rows.append(
             [
                 _btn(
-                    "Удалить из друзей",
+                    texts.BTN_REMOVE_FRIEND,
                     FriendCD(action="remove", friend_id=friend_id, tab=tab).pack(),
                     emoji_key="delete",
                 )
@@ -230,7 +230,7 @@ def kb_relation_settings(
         rows.append(
             [
                 _btn(
-                    "Отписаться",
+                    texts.BTN_UNFOLLOW,
                     FriendCD(action="remove", friend_id=friend_id, tab=tab).pack(),
                     emoji_key="delete",
                 )
