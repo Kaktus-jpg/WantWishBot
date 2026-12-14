@@ -45,6 +45,10 @@ EMOJI_IDS: dict[str, tuple[str | None, str]] = {
     "help": ("5436113877181941026", "❓"),
 }
 
+# True — на inline-кнопках показываются премиум-эмодзи, False — обычные.
+# В текстах сообщений премиум-эмодзи работают независимо от этого флага.
+BUTTON_PREMIUM_ICONS = False
+
 
 def em(key: str) -> str:
     custom_id, fallback = EMOJI_IDS.get(key, (None, ""))
@@ -55,7 +59,7 @@ def em(key: str) -> str:
 
 def btn_emoji(key: str) -> tuple[str | None, str]:
     custom_id, fallback = EMOJI_IDS.get(key, (None, ""))
-    if custom_id:
+    if custom_id and BUTTON_PREMIUM_ICONS:
         return custom_id, ""
     return None, f"{fallback} " if fallback else ""
 
@@ -96,6 +100,8 @@ HELP_TEXT = (
     "• /wishlists — ваши вишлисты, /newwishlist — создать новый.\n"
     "• /wishes — все ваши желания, /addwish — добавить желание.\n"
     "• Можно отправить сразу несколько желаний: они добавятся в том порядке, в котором вы их написали.\n"
+    "• Ссылки в желаниях можно вшивать в Telegram или писать в Markdown ([текст](ссылка)) и HTML.\n"
+    "• В разделе «Желания» кнопка «Выбрать все» позволяет сразу удалить все желания или отметить их исполненными.\n"
     "• /pickwishes — добавить в вишлист сразу несколько уже созданных желаний.\n"
     "• У каждого желания можно добавить фото и любые характеристики (цена, ссылка, размер).\n"
     "• Вишлист может быть <b>приватным</b> (доступен только по ссылке) или <b>публичным</b> (виден всем взаимным друзьям).\n\n"
@@ -140,6 +146,12 @@ BTN_WHO_HAS_ACCESS = "Кто имеет доступ"
 BTN_PICK_ALL = "Выбрать все ({count})"
 BTN_PICK_CLEAR = "Сбросить выбор"
 BTN_PICK_CONFIRM = "Добавить выбранные ({count})"
+
+BTN_SELECT_ALL_WISHES = "Выбрать все"
+BTN_BULK_DELETE = "Удалить все"
+BTN_BULK_MARK_DONE = "Отметить все исполненными"
+BTN_BULK_MARK_ACTIVE = "Вернуть все в активные"
+BTN_BULK_CONFIRM_DELETE = "Да, удалить все ({count})"
 
 BTN_WISH_FIELDS = "Характеристики"
 BTN_RENAME_WISH = "Изменить название"
@@ -351,6 +363,21 @@ WISHES_EMPTY = (
     "Список желаний пока пуст. Нажмите «Новое желание» или используйте /addwish!"
 )
 
+WISHES_ALL_SELECTED = (
+    f"{em('selected')} <b>Выбраны все желания</b> (всего: {{count}})\n\n"
+    "Что сделать со всеми выбранными желаниями?"
+)
+WISHES_BULK_DELETE_WARNING = (
+    f"{em('deny')} <b>Удалить все желания?</b>\n\n"
+    "Будет удалено желаний: <b>{count}</b>. Они также пропадут из всех ваших вишлистов, "
+    "и друзья больше не смогут их увидеть.\n\n"
+    "Это действие нельзя отменить."
+)
+WISHES_BULK_DELETED = f"{raw_em('delete')} Удалено желаний: {{count}}"
+WISHES_BULK_MARKED_DONE = f"{raw_em('done')} Отмечено исполненными: {{count}}"
+WISHES_BULK_MARKED_ACTIVE = f"{raw_em('active')} Возвращено в активные: {{count}}"
+WISHES_BULK_NOTHING = "У вас пока нет желаний."
+
 WISH_STATUS_ACTIVE = f"Активно {em('active')}"
 WISH_STATUS_FULFILLED = f"Исполнено {em('done')}"
 
@@ -379,9 +406,14 @@ WISH_ASK_TITLE = (
     "(разделяйте желания пустой строкой):\n"
     "<code>Лего\n"
     "💎 Цена - 2000\n"
-    "📍 Где найти: Тридевятое царство\n\n"
+    "📍 Где найти: Тридевятое царство\n"
+    "🔗 Ссылка - [Озон](https://ozon.ru)\n\n"
     "Наушники\n"
-    "💰 Цена - 5000</code>"
+    "💰 Цена - 5000</code>\n\n"
+    f"{em('link')} <b>Ссылки</b> можно вставлять любым способом:\n"
+    "• вшитой ссылкой Telegram (выделите текст и нажмите «Ссылка»);\n"
+    "• в Markdown: <code>[Озон](https://ozon.ru)</code>;\n"
+    '• в HTML: <code>&lt;a href="https://ozon.ru"&gt;Озон&lt;/a&gt;</code>'
 )
 WISH_ASK_NEW_TITLE = (
     f"{em('edit')} <b>Новое название для желания «{{title}}»</b>\n\n"
@@ -402,8 +434,9 @@ WISH_ASK_FIELD_NAME = (
     f"{em('bolt')} <b>Быстрый способ</b> — отправьте сразу одну или несколько строк по шаблону:\n"
     "<code>Цена - 120\n"
     "📍 Где найти: Тридесятое государство\n"
-    "🔗 Ссылка - «ссылка»</code>\n"
-    "<i>(поддерживаются вшитые ссылки и форматирование!)</i>"
+    "🔗 Ссылка - [Озон](https://ozon.ru)</code>\n"
+    "<i>Ссылки можно вшивать в Telegram, писать в Markdown "
+    "(<code>[текст](ссылка)</code>) или в HTML (<code>&lt;a href=...&gt;</code>).</i>"
 )
 WISH_FIELD_NAME_TOO_LONG = "Название характеристики слишком длинное (максимум 100 символов). Попробуйте короче:"
 WISH_ASK_FIELD_VALUE = (
