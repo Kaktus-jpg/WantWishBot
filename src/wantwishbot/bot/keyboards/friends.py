@@ -35,11 +35,13 @@ def kb_relations_list(
                 f"{texts.BTN_TAB_FOLLOWING} ({following_count})",
                 FriendCD(action="tab", tab="following", page=1).pack(),
                 style="primary" if tab == "following" else None,
+                emoji_key="active",
             ),
             _btn(
                 f"{texts.BTN_TAB_FOLLOWERS} ({followers_count})",
                 FriendCD(action="tab", tab="followers", page=1).pack(),
                 style="primary" if tab == "followers" else None,
+                emoji_key="party",
             ),
         ],
     ]
