@@ -47,7 +47,7 @@ EMOJI_IDS: dict[str, tuple[str | None, str]] = {
 
 # True — на inline-кнопках показываются премиум-эмодзи, False — обычные.
 # В текстах сообщений премиум-эмодзи работают независимо от этого флага.
-BUTTON_PREMIUM_ICONS = False
+BUTTON_PREMIUM_ICONS = True
 
 
 def em(key: str) -> str:

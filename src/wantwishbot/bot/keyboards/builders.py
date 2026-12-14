@@ -117,8 +117,8 @@ def kb_wishlists_list(
     offset: int,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    pub_em = texts.raw_em("public")
-    priv_em = texts.raw_em("private")
+    texts.raw_em("public")
+    texts.raw_em("private")
     for idx, wl in enumerate(items, start=offset + 1):
         rows.append(
             [
