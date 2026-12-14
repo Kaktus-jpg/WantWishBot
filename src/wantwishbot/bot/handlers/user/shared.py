@@ -15,6 +15,7 @@ from wantwishbot.bot.database.requests import (
     reserve_wish,
 )
 from wantwishbot.bot.keyboards.builders import (
+    kb_main_menu,
     kb_shared_wish_detail,
     kb_shared_wishlist,
 )
@@ -26,6 +27,9 @@ from wantwishbot.bot.utils.helpers import (
     format_wish_details,
     paginate,
     smart_edit_or_send,
+)
+from wantwishbot.db.repositories.wishlist_access import (
+    is_user_restricted_from_wishlist,
 )
 
 router = Router(name="user_shared")
@@ -42,6 +46,13 @@ async def render_shared_wishlist(
     wl = await get_wishlist_by_id(wishlist_id)
     if wl is None:
         await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    if wl.owner_id != db_user.id and await is_user_restricted_from_wishlist(
+        wl.id, db_user.id
+    ):
+        await smart_edit_or_send(
+            target, texts.WISHLIST_ACCESS_DENIED, reply_markup=kb_main_menu()
+        )
         return
     await state.set_state(MenuState.shared_wishlist_view)
     all_wishes = [w for w in await get_wishlist_wishes(wl.id) if not w.is_fulfilled]
@@ -85,6 +96,11 @@ async def render_shared_wish_detail(
     page: int = 1,
     from_friend_id: int = 0,
 ) -> None:
+    if await is_user_restricted_from_wishlist(wishlist_id, db_user.id):
+        await smart_edit_or_send(
+            target, texts.WISHLIST_ACCESS_DENIED, reply_markup=kb_main_menu()
+        )
+        return
     wish = await get_wish_by_id(wish_id)
     if wish is None:
         await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
@@ -160,6 +176,11 @@ async def cb_toggle_reserve(
     db_user: User,
     state: FSMContext,
 ) -> None:
+    if await is_user_restricted_from_wishlist(
+        callback_data.wishlist_id, db_user.id
+    ):
+        await callback.answer(texts.WISHLIST_ACCESS_DENIED, show_alert=True)
+        return
     wish = await get_wish_by_id(callback_data.wish_id)
     if wish is None:
         await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)

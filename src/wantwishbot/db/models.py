@@ -215,3 +215,25 @@ class SharedWishlistAccess(Base):
     first_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
+
+
+class WishlistAccessRestriction(Base):
+    """Список пользователей, которым владелец ограничил доступ к конкретному вишлисту."""
+
+    __tablename__ = "wishlist_access_restrictions"
+    __table_args__ = (
+        UniqueConstraint(
+            "wishlist_id", "user_id", name="uq_wishlist_restricted_user"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    wishlist_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("wishlists.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )

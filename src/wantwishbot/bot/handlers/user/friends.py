@@ -60,24 +60,16 @@ async def render_friends_list(
     if tab == "following":
         users = summary.following
         header = (
-            f"👀 <b>Ваши подписки ({len(users)})</b>\n\n"
-            "Вы следите за их вишлистами, но они ещё не подписались в ответ. "
-            "Как только подпишутся — вы автоматически станете друзьями и откроются публичные вишлисты!"
+            texts.FOLLOWING_HEADER.format(total=len(users))
             if users
-            else "👀 <b>Ваши подписки</b>\n\n"
-            "Здесь появятся люди, на которых вы подписались со страницы их вишлиста, "
-            "но они ещё не ответили взаимностью."
+            else texts.FOLLOWING_EMPTY
         )
     elif tab == "followers":
         users = summary.followers
         header = (
-            f"✨ <b>Ваши подписчики ({len(users)})</b>\n\n"
-            "Эти люди уже подписались на вас! Откройте профиль и нажмите "
-            "«Подписаться в ответ», чтобы стать взаимными друзьями."
+            texts.FOLLOWERS_HEADER.format(total=len(users))
             if users
-            else "✨ <b>Ваши подписчики</b>\n\n"
-            "Пока никто не подписался на вас в одностороннем порядке. "
-            "Поделитесь ссылкой на свой вишлист или отправьте инвайт другу!"
+            else texts.FOLLOWERS_EMPTY
         )
     else:
         tab = "friends"
@@ -146,8 +138,13 @@ async def render_friend_wishlists(
             f"Статус: <i>{status_label}</i>"
         )
     else:
+        empty_template = (
+            texts.FRIEND_WISHLISTS_EMPTY_FRIEND
+            if status == "friends"
+            else texts.FRIEND_WISHLISTS_EMPTY_OTHER
+        )
         text = (
-            f"{texts.FRIEND_WISHLISTS_EMPTY.format(name=name)}\n"
+            f"{empty_template.format(name=name)}\n"
             f"Статус: <i>{status_label}</i>"
         )
     kb = kb_relation_wishlists(
@@ -177,20 +174,18 @@ async def render_friend_settings(
     await state.set_state(MenuState.friend_settings)
     status = await get_relation_status(db_user.id, friend.id)
     nickname = await get_contact_nickname(db_user.id, friend.id)
-    full_name = html.escape(friend.full_name)
     username_line = (
-        f"@{html.escape(friend.username)}" if friend.username else "не указан"
+        f"@{html.escape(friend.username)}"
+        if friend.username
+        else texts.CONTACT_NO_USERNAME
     )
-    nick_line = html.escape(nickname) if nickname else "не задан"
-    status_label = _STATUS_LABELS[status]
+    nick_line = html.escape(nickname) if nickname else texts.CONTACT_NO_NICK
 
-    text = (
-        "⚙️ <b>Настройки контакта</b>\n\n"
-        f"<b>Имя в Telegram:</b> {full_name}\n"
-        f"<b>Username:</b> {username_line}\n"
-        f"<b>Ваш ник:</b> {nick_line}\n"
-        f"<b>Статус:</b> <i>{status_label}</i>\n\n"
-        "Ник виден только вам — рядом с ним всегда останутся имя и username, чтобы не запутаться."
+    text = texts.FRIEND_SETTINGS_TEXT.format(
+        full_name=html.escape(friend.full_name),
+        username=username_line,
+        nickname=nick_line,
+        status=_STATUS_LABELS[status],
     )
     kb = kb_relation_settings(
         friend_id=friend.id,
@@ -311,7 +306,7 @@ async def cb_friend_set_nick(
     await state.set_state(EditContactState.waiting_nickname)
     await smart_edit_or_send(
         callback,
-        f"Введите ник для <b>{html.escape(friend.display_label)}</b> (до 64 символов):",
+        texts.CONTACT_ASK_NICK.format(name=html.escape(friend.display_label)),
         reply_markup=kb_cancel(),
     )
     await callback.answer()
@@ -323,10 +318,7 @@ async def process_contact_nickname(
 ) -> None:
     nick = (message.text or "").strip()
     if not nick or len(nick) > 64:
-        await message.answer(
-            "Ник должен быть от 1 до 64 символов. Попробуйте ещё раз:",
-            reply_markup=kb_cancel(),
-        )
+        await message.answer(texts.CONTACT_NICK_INVALID, reply_markup=kb_cancel())
         return
     data = await state.get_data()
     friend_id: int = data["edit_contact_id"]
@@ -334,7 +326,7 @@ async def process_contact_nickname(
     page: int = data.get("edit_contact_page", 1)
     await set_contact_nickname(db_user.id, friend_id, nick)
     await state.clear()
-    await message.answer(f"Ник сохранён: <b>{html.escape(nick)}</b>")
+    await message.answer(texts.CONTACT_NICK_SAVED.format(nick=html.escape(nick)))
     await render_friend_settings(
         message, db_user, state, friend_id, page=page, tab=tab
     )
@@ -348,7 +340,7 @@ async def cb_friend_clear_nick(
     state: FSMContext,
 ) -> None:
     await delete_contact_nickname(db_user.id, callback_data.friend_id)
-    await callback.answer("Ник удалён.", show_alert=True)
+    await callback.answer(texts.CONTACT_NICK_CLEARED, show_alert=True)
     await render_friend_settings(
         callback,
         db_user,
@@ -373,12 +365,14 @@ async def cb_friend_follow_back(
     new_status = await follow_user(db_user.id, target.id)
     if new_status == "friends":
         await callback.answer(
-            f"Вы и {target.display_label} теперь взаимные друзья!", show_alert=True
+            texts.NOW_MUTUAL_FRIENDS.format(name=target.display_label),
+            show_alert=True,
         )
         next_tab = "friends"
     else:
         await callback.answer(
-            f"Вы подписались на {target.display_label}.", show_alert=True
+            texts.NOW_FOLLOWING.format(name=target.display_label),
+            show_alert=True,
         )
         next_tab = "following"
     await render_friend_wishlists(
@@ -416,9 +410,9 @@ async def cb_add_owner_as_friend(
         return
     new_status = await follow_user(db_user.id, owner.id)
     if new_status == "friends":
-        alert = f"Вы и {owner.display_label} теперь взаимные друзья!"
+        alert = texts.NOW_MUTUAL_FRIENDS.format(name=owner.display_label)
     else:
-        alert = f"Вы подписались на {owner.display_label}."
+        alert = texts.NOW_FOLLOWING.format(name=owner.display_label)
     await callback.answer(alert, show_alert=True)
     if callback_data.wishlist_id:
         await render_shared_wishlist(

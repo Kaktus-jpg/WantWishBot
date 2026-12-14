@@ -24,6 +24,9 @@ from wantwishbot.bot.keyboards.callbacks import MenuCD
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.states.user_states import CreateWishlistState, MenuState
 from wantwishbot.bot.utils.helpers import smart_edit_or_send
+from wantwishbot.db.repositories.wishlist_access import (
+    is_user_restricted_from_wishlist,
+)
 
 router = Router(name="user_start")
 
@@ -58,6 +61,12 @@ async def cmd_start(
         if wl.owner_id == db_user.id:
             await message.answer(texts.SHARED_OWN_WISHLIST_HINT)
             await render_wishlist_view(message, db_user, state, wl.id, page=1)
+            return
+        if await is_user_restricted_from_wishlist(wl.id, db_user.id):
+            await message.answer(
+                texts.WISHLIST_ACCESS_DENIED, reply_markup=kb_main_menu()
+            )
+            await state.set_state(MenuState.main)
             return
         await record_shared_access(db_user.id, wl.id)
         await render_shared_wishlist(message, db_user, state, wl.id, page=1)
