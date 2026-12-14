@@ -42,6 +42,7 @@ EMOJI_IDS: dict[str, tuple[str | None, str]] = {
     "blocked": (None, "🚫"),
     "selected": (None, "☑️"),
     "unselected": (None, "⬜"),
+    "help": (None, "❓"),
 }
 
 
@@ -65,28 +66,28 @@ def raw_em(key: str) -> str:
 
 
 COMMANDS_USER: list[tuple[str, str]] = [
-    ("start", "Главное меню"),
-    ("wishlists", "Мои вишлисты"),
-    ("newwishlist", "Создать вишлист"),
-    ("wishes", "Мои желания"),
-    ("addwish", "Добавить желание"),
-    ("pickwishes", "Добавить в вишлист несколько желаний"),
-    ("share", "Получить ссылку на вишлист"),
-    ("access", "Кто видит мой вишлист"),
-    ("friends", "Мои друзья"),
-    ("following", "Мои подписки"),
-    ("followers", "Мои подписчики"),
-    ("addfriend", "Добавить друга"),
-    ("profile", "Мой профиль"),
-    ("help", "Справка по боту"),
-    ("cancel", "Отменить текущее действие"),
+    ("start", f"{raw_em('home')} Главное меню"),
+    ("wishlists", f"{raw_em('wishlist')} Мои вишлисты"),
+    ("newwishlist", f"{raw_em('add')} Создать вишлист"),
+    ("wishes", f"{raw_em('wish')} Мои желания"),
+    ("addwish", f"{raw_em('edit')} Добавить желание"),
+    ("pickwishes", f"{raw_em('list')} Добавить в вишлист несколько желаний"),
+    ("share", f"{raw_em('share')} Получить ссылку на вишлист"),
+    ("access", f"{raw_em('blocked')} Кто видит мой вишлист"),
+    ("friends", f"{raw_em('friends')} Мои друзья"),
+    ("following", f"{raw_em('active')} Мои подписки"),
+    ("followers", f"{raw_em('party')} Мои подписчики"),
+    ("addfriend", f"{raw_em('handshake')} Добавить друга"),
+    ("profile", f"{raw_em('profile')} Мой профиль"),
+    ("help", f"{raw_em('help')} Справка по боту"),
+    ("cancel", f"{raw_em('cancel')} Отменить текущее действие"),
 ]
 
 COMMANDS_ADMIN: list[tuple[str, str]] = [
-    ("panel", "Админ-панель"),
-    ("stats", "Статистика БД"),
-    ("debug", "Переключить режим дебага"),
-    ("broadcast", "Рассылка пользователям"),
+    ("panel", f"{raw_em('admin')} Админ-панель"),
+    ("stats", f"{raw_em('stats')} Статистика БД"),
+    ("debug", f"{raw_em('debug')} Переключить режим дебага"),
+    ("broadcast", f"{raw_em('broadcast')} Рассылка пользователям"),
 ]
 
 HELP_TEXT = (
