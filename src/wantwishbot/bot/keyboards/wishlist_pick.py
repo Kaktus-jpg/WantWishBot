@@ -28,21 +28,20 @@ def kb_pick_existing_wishes_multi(
     offset: int,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    selected_mark = texts.raw_em("selected")
-    unselected_mark = texts.raw_em("unselected")
 
     for idx, wish in enumerate(wishes, start=offset + 1):
-        mark = selected_mark if wish.id in selected_ids else unselected_mark
+        emoji_key = "selected" if wish.id in selected_ids else "unselected"
         rows.append(
             [
                 _btn(
-                    f"{mark} {idx}. {_short(wish.title)}",
+                    f"{idx}. {_short(wish.title)}",
                     WishlistCD(
                         action="toggle_pick",
                         wishlist_id=wishlist_id,
                         wish_id=wish.id,
                         page=page,
                     ).pack(),
+                    emoji_key=emoji_key,
                 )
             ]
         )

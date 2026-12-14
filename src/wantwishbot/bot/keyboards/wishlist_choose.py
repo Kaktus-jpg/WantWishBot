@@ -23,12 +23,12 @@ def kb_choose_wishlist(
     """
     rows: list[list[InlineKeyboardButton]] = []
     for idx, wl in enumerate(wishlists, start=offset + 1):
-        vis = texts.raw_em("public") if wl.is_public else texts.raw_em("private")
         rows.append(
             [
                 _btn(
-                    f"{idx}. {wl.title} {vis}",
+                    f"{idx}. {wl.title}",
                     WishlistCD(action=action, wishlist_id=wl.id, page=1).pack(),
+                    emoji_key="public" if wl.is_public else "private",
                 )
             ]
         )

@@ -40,16 +40,15 @@ def kb_wishlist_access_list(
 ) -> InlineKeyboardMarkup:
     nick_map = nicknames or {}
     rows: list[list[InlineKeyboardButton]] = []
-    blocked_mark = texts.raw_em("blocked")
-    allowed_mark = texts.raw_em("done")
 
     for entry in entries:
         label = nick_map.get(entry.user.id) or entry.user.display_label
         if entry.is_restricted:
-            btn_text = f"{blocked_mark} {label} (ограничен)"
+            btn_text = f"{label} (ограничен)"
+            emoji_key = "blocked"
         else:
-            badge = _SOURCE_BADGE[entry.source]
-            btn_text = f"{allowed_mark} {label} ({badge})"
+            btn_text = f"{label} ({_SOURCE_BADGE[entry.source]})"
+            emoji_key = "done"
         rows.append(
             [
                 _btn(
@@ -60,6 +59,7 @@ def kb_wishlist_access_list(
                         user_id=entry.user.id,
                         page=page,
                     ).pack(),
+                    emoji_key=emoji_key,
                 )
             ]
         )
