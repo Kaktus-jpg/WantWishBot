@@ -120,12 +120,12 @@ def kb_wishlists_list(
     pub_em = texts.raw_em("public")
     priv_em = texts.raw_em("private")
     for idx, wl in enumerate(items, start=offset + 1):
-        vis = pub_em if wl.is_public else priv_em
         rows.append(
             [
                 _btn(
-                    f"{idx}. {wl.title} {vis}",
+                    f"{idx}. {wl.title}",
                     WishlistCD(action="view", wishlist_id=wl.id, page=1).pack(),
+                    emoji_key="public" if wl.is_public else "private",
                 )
             ]
         )
@@ -251,20 +251,18 @@ def kb_wishlist_view(
     offset: int,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    done_em = texts.raw_em("done")
-    active_em = texts.raw_em("active")
     for idx, w in enumerate(wishes, start=offset + 1):
-        suffix = f" {done_em}" if w.is_fulfilled else f" {active_em}"
         rows.append(
             [
                 _btn(
-                    f"{idx}. {w.title}{suffix}",
+                    f"{idx}. {w.title}",
                     WishCD(
                         action="view",
                         wish_id=w.id,
                         wishlist_id=wishlist_id,
                         page=page,
                     ).pack(),
+                    emoji_key="done" if w.is_fulfilled else "active",
                 )
             ]
         )
@@ -515,20 +513,18 @@ def kb_pick_existing_wishes(
     offset: int,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    done_em = texts.raw_em("done")
-    active_em = texts.raw_em("active")
     for idx, w in enumerate(wishes, start=offset + 1):
-        suffix = f" {done_em}" if w.is_fulfilled else f" {active_em}"
         rows.append(
             [
                 _btn(
-                    f"{idx}. {w.title}{suffix}",
+                    f"{idx}. {w.title}",
                     WishlistCD(
                         action="pick_wish",
                         wishlist_id=wishlist_id,
                         wish_id=w.id,
                         page=page,
                     ).pack(),
+                    emoji_key="done" if w.is_fulfilled else "active",
                 )
             ]
         )
@@ -608,17 +604,15 @@ def kb_wishes_list(
     wishes: list[Wish], page: int, total_pages: int, offset: int
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    done_em = texts.raw_em("done")
-    active_em = texts.raw_em("active")
     for idx, w in enumerate(wishes, start=offset + 1):
-        suffix = f" {done_em}" if w.is_fulfilled else f" {active_em}"
         rows.append(
             [
                 _btn(
-                    f"{idx}. {w.title}{suffix}",
+                    f"{idx}. {w.title}",
                     WishCD(
                         action="view", wish_id=w.id, wishlist_id=0, page=page
                     ).pack(),
+                    emoji_key="done" if w.is_fulfilled else "active",
                 )
             ]
         )
@@ -980,20 +974,17 @@ def kb_shared_wishlist(
     from_friend_id: int = 0,
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    done_em = texts.raw_em("done")
-    locked_em = texts.raw_em("locked")
-    active_em = texts.raw_em("active")
     for idx, w in enumerate(wishes, start=offset + 1):
         if w.reserved_by_user_id == viewer_id:
-            suffix = f" {done_em}"
+            status_key = "done"
         elif w.reserved_by_user_id is not None:
-            suffix = f" {locked_em}"
+            status_key = "locked"
         else:
-            suffix = f" {active_em}"
+            status_key = "active"
         rows.append(
             [
                 _btn(
-                    f"{idx}. {w.title}{suffix}",
+                    f"{idx}. {w.title}",
                     SharedCD(
                         action="view_wish",
                         wishlist_id=wishlist_id,
@@ -1001,6 +992,7 @@ def kb_shared_wishlist(
                         page=page,
                         from_friend_id=from_friend_id,
                     ).pack(),
+                    emoji_key=status_key,
                 )
             ]
         )
