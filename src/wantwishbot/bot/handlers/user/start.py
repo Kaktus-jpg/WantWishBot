@@ -19,8 +19,8 @@ from wantwishbot.bot.handlers.user.wishlists import (
     render_wishlist_view,
     render_wishlists_list,
 )
-from wantwishbot.bot.keyboards.builders import kb_main_menu
 from wantwishbot.bot.keyboards.callbacks import MenuCD
+from wantwishbot.bot.keyboards.share_bot import kb_main_menu_with_share
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.states.user_states import CreateWishlistState, MenuState
 from wantwishbot.bot.utils.helpers import smart_edit_or_send
@@ -39,7 +39,7 @@ async def show_main_menu(
     await state.clear()
     await state.set_state(MenuState.main)
     text = texts.MAIN_MENU_TEXT.format(name=html.escape(db_user.first_name))
-    await smart_edit_or_send(target, text, reply_markup=kb_main_menu())
+    await smart_edit_or_send(target, text, reply_markup=kb_main_menu_with_share())
 
 
 @router.message(CommandStart())
@@ -55,7 +55,9 @@ async def cmd_start(
         token = arg[3:]
         wl = await get_wishlist_by_token(token)
         if wl is None:
-            await message.answer(texts.NOT_FOUND_TEXT, reply_markup=kb_main_menu())
+            await message.answer(
+                texts.NOT_FOUND_TEXT, reply_markup=kb_main_menu_with_share()
+            )
             await state.set_state(MenuState.main)
             return
         if wl.owner_id == db_user.id:
@@ -64,7 +66,7 @@ async def cmd_start(
             return
         if await is_user_restricted_from_wishlist(wl.id, db_user.id):
             await message.answer(
-                texts.WISHLIST_ACCESS_DENIED, reply_markup=kb_main_menu()
+                texts.WISHLIST_ACCESS_DENIED, reply_markup=kb_main_menu_with_share()
             )
             await state.set_state(MenuState.main)
             return
@@ -76,7 +78,9 @@ async def cmd_start(
         code = arg[3:]
         target_user = await get_user_by_friend_code(code)
         if target_user is None:
-            await message.answer(texts.NOT_FOUND_TEXT, reply_markup=kb_main_menu())
+            await message.answer(
+                texts.NOT_FOUND_TEXT, reply_markup=kb_main_menu_with_share()
+            )
             await state.set_state(MenuState.main)
             return
         if target_user.id == db_user.id:
@@ -104,7 +108,7 @@ async def cmd_start(
 
 @router.message(Command("help"))
 async def cmd_help(message: Message) -> None:
-    await message.answer(texts.HELP_TEXT, reply_markup=kb_main_menu())
+    await message.answer(texts.HELP_TEXT, reply_markup=kb_main_menu_with_share())
 
 
 @router.message(Command("cancel"))

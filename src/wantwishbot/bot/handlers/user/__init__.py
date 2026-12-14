@@ -4,6 +4,7 @@ from aiogram import Router
 
 from wantwishbot.bot.handlers.user.friends import router as friends_router
 from wantwishbot.bot.handlers.user.profile import router as profile_router
+from wantwishbot.bot.handlers.user.share_bot import router as share_bot_router
 from wantwishbot.bot.handlers.user.shared import router as shared_router
 from wantwishbot.bot.handlers.user.start import router as start_router
 from wantwishbot.bot.handlers.user.wishes import router as wishes_router
@@ -13,6 +14,7 @@ from wantwishbot.bot.handlers.user.wishlists import router as wishlists_router
 router = Router(name="user")
 router.include_router(start_router)
 router.include_router(wishes_bulk_router)
+router.include_router(share_bot_router)
 router.include_router(wishlists_router)
 router.include_router(wishes_router)
 router.include_router(shared_router)
