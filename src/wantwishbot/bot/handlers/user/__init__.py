@@ -12,9 +12,9 @@ from wantwishbot.bot.handlers.user.wishlists import router as wishlists_router
 
 router = Router(name="user")
 router.include_router(start_router)
+router.include_router(wishes_bulk_router)
 router.include_router(wishlists_router)
 router.include_router(wishes_router)
-router.include_router(wishes_bulk_router)
 router.include_router(shared_router)
 router.include_router(friends_router)
 router.include_router(profile_router)

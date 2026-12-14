@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from aiogram import F, Router
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, Message
 
 from wantwishbot.bot.database.models import User
 from wantwishbot.bot.database.requests import (
@@ -62,6 +63,20 @@ async def _mark_all(
             else texts.WISHES_BULK_MARKED_ACTIVE
         )
         await callback.answer(text.format(count=changed))
+
+
+@router.message(Command("selectall"))
+async def cmd_selectall(message: Message, db_user: User, state: FSMContext) -> None:
+    wishes = await get_user_wishes(db_user.id)
+    if not wishes:
+        await message.answer(texts.WISHES_BULK_NOTHING)
+        return
+    await state.set_state(MenuState.wishes)
+    await smart_edit_or_send(
+        message,
+        texts.WISHES_ALL_SELECTED.format(count=len(wishes)),
+        reply_markup=kb_wishes_all_actions(1),
+    )
 
 
 @router.callback_query(MenuCD.filter(F.action == "wishes_all"))
