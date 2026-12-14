@@ -36,7 +36,12 @@ def _split_text(text: str, lookup: list[tuple[str, str]]) -> tuple[str, str] | N
 
 
 def iconize_markup(markup: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
-    """Заменяет обычные эмодзи в подписях кнопок на премиум-иконки."""
+    """Заменяет обычные эмодзи в подписях кнопок на премиум-иконки.
+
+    Работает только при texts.BUTTON_PREMIUM_ICONS = True.
+    """
+    if not texts.BUTTON_PREMIUM_ICONS:
+        return markup
     lookup = _build_lookup()
     if not lookup:
         return markup
