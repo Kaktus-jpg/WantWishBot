@@ -26,7 +26,6 @@ from wantwishbot.bot.database.requests import (
 from wantwishbot.bot.keyboards.builders import (
     kb_back_to_wishlist,
     kb_cancel,
-    kb_pick_existing_wishes,
     kb_wishlist_created,
     kb_wishlist_reorder,
     kb_wishlist_settings,
@@ -39,6 +38,7 @@ from wantwishbot.bot.keyboards.wishlist_access import (
     add_access_button_to_settings,
     kb_wishlist_access_list,
 )
+from wantwishbot.bot.keyboards.wishlist_pick import kb_pick_existing_wishes_multi
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import (
@@ -180,9 +180,30 @@ async def render_wishlist_access(
         db_user.id, [e.user.id for e in page_items]
     )
     title = html.escape(wl.title)
+
+    if wl.is_public:
+        intro = (
+            "Вишлист <b>публичный</b>: его видят все ваши взаимные друзья "
+            "и те, кто открыл его по ссылке."
+        )
+        empty_hint = (
+            "Пока никто не имеет доступа. Здесь появятся ваши взаимные друзья "
+            "и люди, открывшие вишлист по ссылке."
+        )
+    else:
+        intro = (
+            "Вишлист <b>приватный</b>: его видят только те, кто открыл его по ссылке. "
+            "Друзья без ссылки доступа не имеют."
+        )
+        empty_hint = (
+            "Пока никто не открывал этот вишлист по ссылке. "
+            "Здесь появятся люди, которым вы отправите ссылку."
+        )
+
     if entries:
         text = (
             f"👥 <b>Доступ к вишлисту «{title}»</b>\n\n"
+            f"{intro}\n\n"
             "✅ — может просматривать вишлист\n"
             "🚫 — доступ ограничен (даже по ссылке)\n\n"
             "Нажмите на пользователя, чтобы ограничить или вернуть доступ:"
@@ -190,8 +211,8 @@ async def render_wishlist_access(
     else:
         text = (
             f"👥 <b>Доступ к вишлисту «{title}»</b>\n\n"
-            "Пока никто не имеет доступа к этому вишлисту. "
-            "Здесь появятся ваши друзья (если вишлист публичный) и люди, открывшие его по ссылке."
+            f"{intro}\n\n"
+            f"{empty_hint}"
         )
     kb = kb_wishlist_access_list(
         wishlist_id=wl.id,
@@ -231,20 +252,49 @@ async def render_pick_existing_wishes(
     state: FSMContext,
     wishlist_id: int,
     page: int = 1,
+    reset: bool = False,
 ) -> None:
     wl = await get_wishlist_by_id(wishlist_id)
     if wl is None or wl.owner_id != db_user.id:
         await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
         return
+
+    data = await state.get_data()
+    current_state = await state.get_state()
+    keep_selection = (
+        not reset
+        and current_state == MenuState.wishlist_pick_existing.state
+        and data.get("pick_wishlist_id") == wl.id
+    )
+    stored: list[int] = list(data.get("pick_selected", [])) if keep_selection else []
+
     await state.set_state(MenuState.wishlist_pick_existing)
     available = await get_wishes_not_in_wishlist(db_user.id, wl.id)
+    available_ids = {w.id for w in available}
+    selected = [wid for wid in stored if wid in available_ids]
+    await state.update_data(pick_wishlist_id=wl.id, pick_selected=selected)
+
     page_items, safe_page, total_pages = paginate(available, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
+    title = html.escape(wl.title)
     if available:
-        text = texts.WISHLIST_PICK_EXISTING_HEADER.format(title=html.escape(wl.title))
+        text = (
+            f"{texts.em('list')} <b>Ваши желания</b>\n"
+            f"Отметьте несколько желаний и нажмите «Добавить выбранные», "
+            f"чтобы добавить их в вишлист «{title}».\n"
+            f"Выбрано: <b>{len(selected)}</b> из {len(available)}"
+        )
     else:
-        text = texts.WISHLIST_PICK_EXISTING_EMPTY.format(title=html.escape(wl.title))
-    kb = kb_pick_existing_wishes(wl.id, page_items, safe_page, total_pages, offset)
+        text = texts.WISHLIST_PICK_EXISTING_EMPTY.format(title=title)
+    kb = kb_pick_existing_wishes_multi(
+        wishlist_id=wl.id,
+        wishes=page_items,
+        selected_ids=set(selected),
+        total_available=len(available),
+        page=safe_page,
+        total_pages=total_pages,
+        offset=offset,
+    )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
@@ -537,28 +587,96 @@ async def cb_wishlist_add_existing(
     await callback.answer()
 
 
-@router.callback_query(WishlistCD.filter(F.action == "pick_wish"))
-async def cb_wishlist_pick_wish(
+@router.callback_query(WishlistCD.filter(F.action == "toggle_pick"))
+async def cb_wishlist_toggle_pick(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    data = await state.get_data()
+    selected: list[int] = list(data.get("pick_selected", []))
+    if callback_data.wish_id in selected:
+        selected.remove(callback_data.wish_id)
+    else:
+        selected.append(callback_data.wish_id)
+    await state.update_data(
+        pick_wishlist_id=callback_data.wishlist_id, pick_selected=selected
+    )
+    await state.set_state(MenuState.wishlist_pick_existing)
+    await render_pick_existing_wishes(
+        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "pick_all"))
+async def cb_wishlist_pick_all(
     callback: CallbackQuery,
     callback_data: WishlistCD,
     db_user: User,
     state: FSMContext,
 ) -> None:
     wl = await get_wishlist_by_id(callback_data.wishlist_id)
-    wish = await get_wish_by_id(callback_data.wish_id)
-    if (
-        wl is None
-        or wish is None
-        or wl.owner_id != db_user.id
-        or wish.owner_id != db_user.id
-    ):
+    if wl is None or wl.owner_id != db_user.id:
         await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
         return
-    await add_wish_to_wishlist(wl.id, wish.id)
+    available = await get_wishes_not_in_wishlist(db_user.id, wl.id)
+    await state.update_data(
+        pick_wishlist_id=wl.id, pick_selected=[w.id for w in available]
+    )
+    await state.set_state(MenuState.wishlist_pick_existing)
+    await render_pick_existing_wishes(
+        callback, db_user, state, wl.id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "pick_clear"))
+async def cb_wishlist_pick_clear(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await state.update_data(
+        pick_wishlist_id=callback_data.wishlist_id, pick_selected=[]
+    )
+    await state.set_state(MenuState.wishlist_pick_existing)
+    await render_pick_existing_wishes(
+        callback, db_user, state, callback_data.wishlist_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "pick_confirm"))
+async def cb_wishlist_pick_confirm(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    data = await state.get_data()
+    selected: list[int] = list(data.get("pick_selected", []))
+    if not selected:
+        await callback.answer("Сначала отметьте хотя бы одно желание.", show_alert=True)
+        return
+
+    added = 0
+    for wish_id in selected:
+        wish = await get_wish_by_id(wish_id)
+        if wish is None or wish.owner_id != db_user.id:
+            continue
+        if await add_wish_to_wishlist(wl.id, wish.id):
+            added += 1
+
+    await state.update_data(pick_selected=[])
     await callback.answer(
-        texts.WISH_ADDED_TO_WISHLIST.format(
-            wish_title=wish.title, wl_title=wl.title
-        ),
+        f"{texts.raw_em('done')} Добавлено желаний в вишлист «{wl.title}»: {added}",
         show_alert=True,
     )
     await render_wishlist_view(callback, db_user, state, wl.id, page=1)

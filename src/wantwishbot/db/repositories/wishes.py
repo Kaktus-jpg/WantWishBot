@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import selectinload
 
@@ -40,6 +42,11 @@ async def create_wishes_bulk(
     items: list[tuple[str, list[tuple[str, str]]]],
     wishlist_id: int | None = None,
 ) -> list[Wish]:
+    """Создаёт желания в том порядке, в котором они указаны в сообщении (сверху вниз).
+
+    Списки желаний сортируются по created_at по убыванию, поэтому каждому следующему
+    желанию в пачке задаётся чуть более раннее время создания.
+    """
     async with db_engine.async_session() as session:
         pos = 0
         if wishlist_id is not None:
@@ -50,9 +57,14 @@ async def create_wishes_bulk(
             )
             pos = (max_pos if max_pos is not None else -1) + 1
 
+        base_time = datetime.now(UTC)
         created: list[Wish] = []
-        for title, fields in items:
-            wish = Wish(owner_id=owner_id, title=title)
+        for idx, (title, fields) in enumerate(items):
+            wish = Wish(
+                owner_id=owner_id,
+                title=title,
+                created_at=base_time - timedelta(microseconds=idx),
+            )
             session.add(wish)
             await session.flush()
             for f_idx, (fname, fval) in enumerate(fields):
@@ -80,7 +92,7 @@ async def get_user_wishes(owner_id: int) -> list[Wish]:
             select(Wish)
             .options(selectinload(Wish.fields))
             .where(Wish.owner_id == owner_id)
-            .order_by(Wish.is_fulfilled.asc(), Wish.created_at.desc())
+            .order_by(Wish.is_fulfilled.asc(), Wish.created_at.desc(), Wish.id.asc())
         )
         return list(result.scalars().all())
 
