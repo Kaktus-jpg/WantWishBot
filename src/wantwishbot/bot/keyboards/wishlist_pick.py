@@ -82,6 +82,17 @@ def kb_pick_existing_wishes_multi(
     rows.append(
         [
             _btn(
+                texts.BTN_NEW_WISH,
+                WishlistCD(action="new_wish", wishlist_id=wishlist_id).pack(),
+                style="success",
+                emoji_key="add",
+            )
+        ]
+    )
+
+    rows.append(
+        [
+            _btn(
                 texts.BTN_BACK_TO_WISHLIST,
                 WishlistCD(action="view", wishlist_id=wishlist_id, page=1).pack(),
                 emoji_key="back",
