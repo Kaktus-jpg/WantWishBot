@@ -33,6 +33,7 @@ from wantwishbot.bot.keyboards.builders import (
     kb_wishes_list,
 )
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishCD
+from wantwishbot.bot.keyboards.wishes_bulk import add_select_all_button
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import (
@@ -47,6 +48,7 @@ from wantwishbot.bot.utils.helpers import (
     parse_quick_wishes,
     smart_edit_or_send,
 )
+from wantwishbot.services.parsers import normalize_links
 
 router = Router(name="user_wishes")
 
@@ -70,6 +72,8 @@ async def render_wishes_list(
     else:
         text = texts.WISHES_EMPTY
     kb = kb_wishes_list(page_items, safe_page, total_pages, offset)
+    if wishes:
+        kb = add_select_all_button(kb, page=safe_page)
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
@@ -495,7 +499,7 @@ async def process_field_name(
 async def process_field_value(
     message: Message, db_user: User, state: FSMContext
 ) -> None:
-    value = (message.html_text or "").strip()[:1000]
+    value = normalize_links((message.html_text or "").strip())[:1000]
     data = await state.get_data()
     wish_id: int = data["edit_wish_id"]
     wishlist_id: int = data.get("edit_wishlist_id", 0)

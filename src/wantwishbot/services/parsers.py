@@ -7,6 +7,31 @@ from wantwishbot.config import ITEMS_PER_PAGE
 
 _FIELD_LINE_RE = re.compile(r"^\s*(.+?)\s*(?:—|–|-|:)\s+(.+?)\s*$")
 
+_URL = r"""(?:https?|tg)://[^\s<>"']+?"""
+_HTML_LINK_RE = re.compile(
+    r"""&lt;a\s+href\s*=\s*(?:"|'|&quot;)\s*("""
+    + _URL
+    + r""")\s*(?:"|'|&quot;)\s*&gt;([^\n]+?)&lt;/a&gt;""",
+    re.IGNORECASE,
+)
+_MD_LINK_RE = re.compile(
+    r"\\?\[([^\[\]\n]+?)\\?\]\\?\(\s*(" + _URL + r")\s*\\?\)"
+)
+
+
+def normalize_links(html_text: str) -> str:
+    """Превращает Markdown- и HTML-ссылки, набранные текстом, в теги <a href>.
+
+    Работает с message.html_text: там набранный пользователем HTML уже экранирован.
+    Поддерживаются схемы http, https и tg. Вшитые ссылки Telegram не затрагиваются.
+    """
+    text = _HTML_LINK_RE.sub(
+        lambda m: f'<a href="{m.group(1)}">{m.group(2)}</a>', html_text
+    )
+    return _MD_LINK_RE.sub(
+        lambda m: f'<a href="{m.group(2)}">{m.group(1)}</a>', text
+    )
+
 
 def paginate[T](
     items: list[T], page: int, per_page: int = ITEMS_PER_PAGE
@@ -23,9 +48,10 @@ def parse_quick_fields(html_text: str) -> list[tuple[str, str]]:
     """
     Парсит строки вида 'Поле - Значение' или 'Поле: Значение'.
     Работает с message.html_text, чтобы сохранять ссылки <a href="...">тык</a>.
+    Ссылки в Markdown и HTML, набранные текстом, тоже превращаются в <a href>.
     """
     parsed: list[tuple[str, str]] = []
-    for line in html_text.splitlines():
+    for line in normalize_links(html_text).splitlines():
         line = line.strip()
         if not line:
             continue
@@ -50,8 +76,9 @@ def parse_quick_wishes(html_text: str) -> list[tuple[str, list[tuple[str, str]]]
         Наушники
         Цена - 5000р
     Желания возвращаются в том порядке, в котором они указаны в сообщении.
+    Ссылки в Markdown и HTML, набранные текстом, тоже превращаются в <a href>.
     """
-    blocks = re.split(r"\n\s*\n", html_text.strip())
+    blocks = re.split(r"\n\s*\n", normalize_links(html_text).strip())
     results: list[tuple[str, list[tuple[str, str]]]] = []
 
     for block in blocks:
