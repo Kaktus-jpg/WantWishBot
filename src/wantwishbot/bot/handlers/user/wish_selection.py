@@ -64,8 +64,18 @@ async def _show(callback: CallbackQuery, state: FSMContext, wishes: list[Wish], 
     await state.set_data({"token": token, "selected": sorted(selected), "confirming": False})
     rows = []
     for wish in items:
-        mark = texts.raw_em("selected") if wish.id in selected else texts.raw_em("unselected")
-        rows.append([_button(f"{mark} {wish.title}", token, "toggle", safe_page, wish.id)])
+        mark = "selected" if wish.id in selected else "unselected"
+        rows.append(
+            [
+                _btn(
+                    wish.title,
+                    PickCD(
+                        token=token, action="toggle", page=safe_page, wish_id=wish.id
+                    ).pack(),
+                    emoji_key=mark,
+                )
+            ]
+        )
     nav = []
     if safe_page > 1:
         nav.append(_button(texts.BTN_PREV_PAGE, token, "page", safe_page - 1))
