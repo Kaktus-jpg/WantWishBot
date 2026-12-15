@@ -11,6 +11,7 @@ from wantwishbot.bot.database.requests import (
     get_user_wishes,
     toggle_wish_fulfilled,
 )
+from wantwishbot.bot.handlers.user.wish_selection import open_selection_all
 from wantwishbot.bot.handlers.user.wishes import render_wishes_list
 from wantwishbot.bot.keyboards.callbacks import MenuCD
 from wantwishbot.bot.keyboards.wishes_bulk import (
@@ -67,16 +68,7 @@ async def _mark_all(
 
 @router.message(Command("selectall"))
 async def cmd_selectall(message: Message, db_user: User, state: FSMContext) -> None:
-    wishes = await get_user_wishes(db_user.id)
-    if not wishes:
-        await message.answer(texts.WISHES_BULK_NOTHING)
-        return
-    await state.set_state(MenuState.wishes)
-    await smart_edit_or_send(
-        message,
-        texts.WISHES_ALL_SELECTED.format(count=len(wishes)),
-        reply_markup=kb_wishes_all_actions(1),
-    )
+    await open_selection_all(message, db_user, state, 1)
 
 
 @router.callback_query(MenuCD.filter(F.action == "wishes_all"))
@@ -86,8 +78,7 @@ async def cb_wishes_all(
     db_user: User,
     state: FSMContext,
 ) -> None:
-    if await _show_selection(callback, db_user, state, callback_data.page):
-        await callback.answer()
+    await open_selection_all(callback, db_user, state, callback_data.page)
 
 
 @router.callback_query(MenuCD.filter(F.action == "wishes_all_done"))
