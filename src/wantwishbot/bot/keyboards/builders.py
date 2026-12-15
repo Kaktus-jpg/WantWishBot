@@ -105,6 +105,29 @@ def kb_main_menu() -> InlineKeyboardMarkup:
                     emoji_key="profile",
                 )
             ],
+            [
+                _btn(
+                    texts.BTN_SHARE_FRIEND_LINK,
+                    MenuCD(action="share_bot").pack(),
+                    emoji_key="share",
+                )
+            ],
+        ]
+    )
+
+
+def kb_share_bot(link: str) -> InlineKeyboardMarkup:
+    full_text = texts.BOT_SHARE_INVITE_TEXT.format(link=link)
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [_share_btn(texts.BTN_SHARE_FRIEND_LINK, full_text)],
+            [
+                _btn(
+                    texts.BTN_MAIN_MENU,
+                    MenuCD(action="main").pack(),
+                    emoji_key="home",
+                )
+            ],
         ]
     )
 
