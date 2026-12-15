@@ -88,6 +88,10 @@ async def _show(callback: CallbackQuery | Message, state: FSMContext, wishes: li
         nav.append(_button(texts.BTN_NEXT_PAGE, token, "page", safe_page + 1))
     if nav:
         rows.append(nav)
+    if len(selected) < len(wishes):
+        rows.append(
+            [_action(texts.BTN_SELECT_ALL_WISHES, token, "all", safe_page, "selected")]
+        )
     if selected:
         rows.extend([
             [_action("Отметить выбранные исполненными", token, "done", safe_page, "done")],
@@ -162,6 +166,8 @@ async def handle_selection(callback: CallbackQuery, callback_data: PickCD, db_us
         return
     if action == "toggle" and callback_data.wish_id in owned:
         selected.symmetric_difference_update({callback_data.wish_id})
+    elif action == "all":
+        selected = set(owned)
     elif action == "clear":
         selected.clear()
     elif action == "delete" and selected:
