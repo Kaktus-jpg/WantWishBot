@@ -126,15 +126,24 @@ async def cb_main_menu(
     await callback.answer()
 
 
-@router.callback_query(MenuCD.filter(F.action == "share_bot"))
-async def cb_share_bot(callback: CallbackQuery, bot: Bot) -> None:
+async def show_bot_share(target: Message | CallbackQuery, bot: Bot) -> None:
     me = await bot.get_me()
     link = f"https://t.me/{me.username}"
     await smart_edit_or_send(
-        callback,
+        target,
         texts.BOT_SHARE_TEXT.format(link=link),
         reply_markup=kb_share_bot(link),
     )
+
+
+@router.message(Command("sharebot"))
+async def cmd_share_bot(message: Message, bot: Bot) -> None:
+    await show_bot_share(message, bot)
+
+
+@router.callback_query(MenuCD.filter(F.action == "share_bot"))
+async def cb_share_bot(callback: CallbackQuery, bot: Bot) -> None:
+    await show_bot_share(callback, bot)
     await callback.answer()
 
 

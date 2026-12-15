@@ -43,7 +43,7 @@ async def _show(callback: CallbackQuery, state: FSMContext, wishes: list[Wish], 
     await state.set_data({"token": token, "selected": sorted(selected), "confirming": False})
     rows = []
     for wish in items:
-        mark = "☑️" if wish.id in selected else "⬜"
+        mark = texts.raw_em("selected") if wish.id in selected else texts.raw_em("unselected")
         rows.append([_button(f"{mark} {wish.title}", token, "toggle", safe_page, wish.id)])
     nav = []
     if safe_page > 1:
