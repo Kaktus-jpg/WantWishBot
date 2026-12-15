@@ -25,13 +25,13 @@ from wantwishbot.bot.database.requests import (
 )
 from wantwishbot.bot.handlers.user.wishlists import render_wishlist_view
 from wantwishbot.bot.keyboards.builders import (
-    kb_cancel,
     kb_manage_wish_fields,
     kb_new_wish,
     kb_rename_wish,
     kb_wish_detail,
     kb_wish_fields_menu,
     kb_wish_fields_reorder,
+    kb_wishes_back,
     kb_wishes_list,
 )
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishCD
@@ -458,7 +458,9 @@ async def cb_add_field(
     await smart_edit_or_send(
         callback,
         texts.WISH_ASK_FIELD_NAME.format(title=html.escape(wish.title)),
-        reply_markup=kb_cancel(),
+        reply_markup=kb_wishes_back(
+            wish.id, callback_data.wishlist_id, callback_data.page
+        ),
     )
     await callback.answer()
 
@@ -491,15 +493,25 @@ async def process_field_name(
 
     name = raw_html
     if not name or len(name) > 100:
+        data = await state.get_data()
         await message.answer(
-            texts.WISH_FIELD_NAME_TOO_LONG, reply_markup=kb_cancel()
+            texts.WISH_FIELD_NAME_TOO_LONG,
+            reply_markup=kb_wishes_back(
+                data["edit_wish_id"],
+                data.get("edit_wishlist_id", 0),
+                data.get("edit_page", 1),
+            ),
         )
         return
     await state.update_data(field_name=name)
     await state.set_state(EditWishState.waiting_field_value)
     await message.answer(
         texts.WISH_ASK_FIELD_VALUE.format(field_name=name),
-        reply_markup=kb_cancel(),
+        reply_markup=kb_wishes_back(
+            data["edit_wish_id"],
+            data.get("edit_wishlist_id", 0),
+            data.get("edit_page", 1),
+        ),
     )
 
 
@@ -581,7 +593,9 @@ async def cb_set_photo(
     await smart_edit_or_send(
         callback,
         texts.WISH_ASK_PHOTO.format(title=html.escape(wish.title)),
-        reply_markup=kb_cancel(),
+        reply_markup=kb_wishes_back(
+            wish.id, callback_data.wishlist_id, callback_data.page
+        ),
     )
     await callback.answer()
 
@@ -606,8 +620,16 @@ async def process_wish_photo(
 
 
 @router.message(EditWishState.waiting_photo)
-async def process_wish_photo_invalid(message: Message) -> None:
-    await message.answer(texts.WISH_PHOTO_INVALID, reply_markup=kb_cancel())
+async def process_wish_photo_invalid(message: Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    await message.answer(
+        texts.WISH_PHOTO_INVALID,
+        reply_markup=kb_wishes_back(
+            data["edit_wish_id"],
+            data.get("edit_wishlist_id", 0),
+            data.get("edit_page", 1),
+        ),
+    )
 
 
 @router.callback_query(WishCD.filter(F.action == "del_photo"))

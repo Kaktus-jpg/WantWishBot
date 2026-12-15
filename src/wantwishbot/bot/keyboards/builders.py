@@ -1288,18 +1288,28 @@ def kb_profile() -> InlineKeyboardMarkup:
     )
 
 
-def kb_cancel() -> InlineKeyboardMarkup:
+def kb_back_main(back_cb: str, back_text: str | None = None) -> InlineKeyboardMarkup:
+    """Две кнопки: назад в прошлое меню и в главное меню."""
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
+                _btn(back_text or texts.BTN_BACK, back_cb, emoji_key="back"),
                 _btn(
-                    texts.BTN_CANCEL,
-                    MenuCD(action="cancel").pack(),
-                    style="danger",
-                    emoji_key="cancel",
-                )
+                    texts.BTN_MAIN_MENU,
+                    MenuCD(action="main").pack(),
+                    emoji_key="home",
+                ),
             ]
         ]
+    )
+
+
+def kb_wishes_back(wish_id: int, wishlist_id: int = 0, page: int = 1) -> InlineKeyboardMarkup:
+    """Назад в меню характеристик желания и в главное меню."""
+    return kb_back_main(
+        WishCD(
+            action="fields_menu", wish_id=wish_id, wishlist_id=wishlist_id, page=page
+        ).pack()
     )
 
 
@@ -1311,14 +1321,7 @@ def kb_new_wish(wishlist_id: int | None = None) -> InlineKeyboardMarkup:
         ).pack()
     else:
         back_cb = MenuCD(action="wishes").pack()
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                _btn(texts.BTN_BACK, back_cb, emoji_key="back"),
-                _btn(texts.BTN_MAIN_MENU, MenuCD(action="main").pack(), emoji_key="home"),
-            ]
-        ]
-    )
+    return kb_back_main(back_cb)
 
 
 def kb_rename_wishlist(wishlist_id: int, page: int = 1) -> InlineKeyboardMarkup:
@@ -1438,11 +1441,15 @@ def kb_admin_broadcast_confirm() -> InlineKeyboardMarkup:
             ],
             [
                 _btn(
-                    texts.BTN_CANCEL,
-                    AdminCD(action="cancel").pack(),
-                    style="danger",
-                    emoji_key="cancel",
-                )
+                    texts.BTN_BACK,
+                    AdminCD(action="broadcast").pack(),
+                    emoji_key="back",
+                ),
+                _btn(
+                    texts.BTN_MAIN_MENU,
+                    MenuCD(action="main").pack(),
+                    emoji_key="home",
+                ),
             ],
         ]
     )

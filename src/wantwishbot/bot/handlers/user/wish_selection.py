@@ -188,7 +188,14 @@ async def handle_selection(callback: CallbackQuery, callback_data: PickCD, db_us
                         style="danger",
                     )
                 ],
-                [_action(texts.BTN_CANCEL, token, "page", page, "cancel")],
+                [
+                    _action(texts.BTN_BACK, token, "page", page, "back"),
+                    _btn(
+                        texts.BTN_MAIN_MENU,
+                        MenuCD(action="main").pack(),
+                        emoji_key="home",
+                    ),
+                ],
             ]),
         )
         await callback.answer()

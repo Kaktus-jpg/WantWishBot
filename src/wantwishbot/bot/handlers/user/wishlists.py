@@ -5,7 +5,7 @@ import html
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from wantwishbot.bot.database.models import User
 from wantwishbot.bot.database.requests import (
@@ -24,8 +24,8 @@ from wantwishbot.bot.database.requests import (
     toggle_wishlist_public,
 )
 from wantwishbot.bot.keyboards.builders import (
+    kb_back_main,
     kb_back_to_wishlist,
-    kb_cancel,
     kb_new_wish,
     kb_rename_wishlist,
     kb_wishlist_created,
@@ -334,10 +334,14 @@ async def cb_choose_wishlist(
     await callback.answer()
 
 
+def _kb_new_wishlist() -> InlineKeyboardMarkup:
+    return kb_back_main(MenuCD(action="wishlists", page=1).pack())
+
+
 @router.message(Command("newwishlist"))
 async def cmd_new_wishlist(message: Message, state: FSMContext) -> None:
     await state.set_state(CreateWishlistState.waiting_title)
-    await message.answer(texts.WISHLIST_ASK_TITLE, reply_markup=kb_cancel())
+    await message.answer(texts.WISHLIST_ASK_TITLE, reply_markup=_kb_new_wishlist())
 
 
 @router.callback_query(MenuCD.filter(F.action == "wishlists"))
@@ -379,7 +383,7 @@ async def cb_move_user_wishlist(
 async def cb_new_wishlist(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(CreateWishlistState.waiting_title)
     await smart_edit_or_send(
-        callback, texts.WISHLIST_ASK_TITLE, reply_markup=kb_cancel()
+        callback, texts.WISHLIST_ASK_TITLE, reply_markup=_kb_new_wishlist()
     )
     await callback.answer()
 
@@ -390,7 +394,7 @@ async def process_wishlist_title(
 ) -> None:
     title = (message.text or "").strip()
     if not title or len(title) > 100:
-        await message.answer(texts.WISHLIST_TITLE_TOO_LONG, reply_markup=kb_cancel())
+        await message.answer(texts.WISHLIST_TITLE_TOO_LONG, reply_markup=_kb_new_wishlist())
         return
     wl = await create_wishlist(db_user.id, title)
     await state.set_state(MenuState.wishlist_view)
