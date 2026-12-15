@@ -5,10 +5,10 @@ import html
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from wantwishbot.bot.handlers.user.shared import render_shared_wishlist
-from wantwishbot.bot.keyboards.builders import kb_back_to_friends, kb_cancel
+from wantwishbot.bot.keyboards.builders import kb_back_main, kb_back_to_friends
 from wantwishbot.bot.keyboards.callbacks import FriendCD, MenuCD
 from wantwishbot.bot.keyboards.friends import (
     kb_relation_settings,
@@ -287,6 +287,12 @@ async def cb_friend_settings(
     await callback.answer()
 
 
+def _kb_nick_back(friend_id: int, tab: str, page: int) -> InlineKeyboardMarkup:
+    return kb_back_main(
+        FriendCD(action="settings", friend_id=friend_id, tab=tab, page=page).pack()
+    )
+
+
 @router.callback_query(FriendCD.filter(F.action == "set_nick"))
 async def cb_friend_set_nick(
     callback: CallbackQuery,
@@ -307,7 +313,7 @@ async def cb_friend_set_nick(
     await smart_edit_or_send(
         callback,
         texts.CONTACT_ASK_NICK.format(name=html.escape(friend.display_label)),
-        reply_markup=kb_cancel(),
+        reply_markup=_kb_nick_back(friend.id, callback_data.tab, callback_data.page),
     )
     await callback.answer()
 
@@ -317,13 +323,16 @@ async def process_contact_nickname(
     message: Message, db_user: User, state: FSMContext
 ) -> None:
     nick = (message.text or "").strip()
-    if not nick or len(nick) > 64:
-        await message.answer(texts.CONTACT_NICK_INVALID, reply_markup=kb_cancel())
-        return
     data = await state.get_data()
     friend_id: int = data["edit_contact_id"]
     tab: str = data.get("edit_contact_tab", "friends")
     page: int = data.get("edit_contact_page", 1)
+    if not nick or len(nick) > 64:
+        await message.answer(
+            texts.CONTACT_NICK_INVALID,
+            reply_markup=_kb_nick_back(friend_id, tab, page),
+        )
+        return
     await set_contact_nickname(db_user.id, friend_id, nick)
     await state.clear()
     await message.answer(texts.CONTACT_NICK_SAVED.format(nick=html.escape(nick)))
