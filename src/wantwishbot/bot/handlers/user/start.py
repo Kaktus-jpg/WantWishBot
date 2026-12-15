@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html
 
-from aiogram import F, Router
+from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
@@ -19,8 +19,8 @@ from wantwishbot.bot.handlers.user.wishlists import (
     render_wishlist_view,
     render_wishlists_list,
 )
+from wantwishbot.bot.keyboards.builders import kb_main_menu, kb_share_bot
 from wantwishbot.bot.keyboards.callbacks import MenuCD
-from wantwishbot.bot.keyboards.share_bot import kb_main_menu_with_share
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.states.user_states import CreateWishlistState, MenuState
 from wantwishbot.bot.utils.helpers import smart_edit_or_send
@@ -39,7 +39,7 @@ async def show_main_menu(
     await state.clear()
     await state.set_state(MenuState.main)
     text = texts.MAIN_MENU_TEXT.format(name=html.escape(db_user.first_name))
-    await smart_edit_or_send(target, text, reply_markup=kb_main_menu_with_share())
+    await smart_edit_or_send(target, text, reply_markup=kb_main_menu())
 
 
 @router.message(CommandStart())
@@ -55,9 +55,7 @@ async def cmd_start(
         token = arg[3:]
         wl = await get_wishlist_by_token(token)
         if wl is None:
-            await message.answer(
-                texts.NOT_FOUND_TEXT, reply_markup=kb_main_menu_with_share()
-            )
+            await message.answer(texts.NOT_FOUND_TEXT, reply_markup=kb_main_menu())
             await state.set_state(MenuState.main)
             return
         if wl.owner_id == db_user.id:
@@ -66,7 +64,7 @@ async def cmd_start(
             return
         if await is_user_restricted_from_wishlist(wl.id, db_user.id):
             await message.answer(
-                texts.WISHLIST_ACCESS_DENIED, reply_markup=kb_main_menu_with_share()
+                texts.WISHLIST_ACCESS_DENIED, reply_markup=kb_main_menu()
             )
             await state.set_state(MenuState.main)
             return
@@ -78,9 +76,7 @@ async def cmd_start(
         code = arg[3:]
         target_user = await get_user_by_friend_code(code)
         if target_user is None:
-            await message.answer(
-                texts.NOT_FOUND_TEXT, reply_markup=kb_main_menu_with_share()
-            )
+            await message.answer(texts.NOT_FOUND_TEXT, reply_markup=kb_main_menu())
             await state.set_state(MenuState.main)
             return
         if target_user.id == db_user.id:
@@ -108,7 +104,7 @@ async def cmd_start(
 
 @router.message(Command("help"))
 async def cmd_help(message: Message) -> None:
-    await message.answer(texts.HELP_TEXT, reply_markup=kb_main_menu_with_share())
+    await message.answer(texts.HELP_TEXT, reply_markup=kb_main_menu())
 
 
 @router.message(Command("cancel"))
@@ -127,6 +123,18 @@ async def cb_main_menu(
     callback: CallbackQuery, db_user: User, state: FSMContext
 ) -> None:
     await show_main_menu(callback, db_user, state)
+    await callback.answer()
+
+
+@router.callback_query(MenuCD.filter(F.action == "share_bot"))
+async def cb_share_bot(callback: CallbackQuery, bot: Bot) -> None:
+    me = await bot.get_me()
+    link = f"https://t.me/{me.username}"
+    await smart_edit_or_send(
+        callback,
+        texts.BOT_SHARE_TEXT.format(link=link),
+        reply_markup=kb_share_bot(link),
+    )
     await callback.answer()
 
 
