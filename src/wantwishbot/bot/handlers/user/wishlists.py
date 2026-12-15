@@ -27,6 +27,7 @@ from wantwishbot.bot.keyboards.builders import (
     kb_back_to_wishlist,
     kb_cancel,
     kb_new_wish,
+    kb_rename_wishlist,
     kb_wishlist_created,
     kb_wishlist_reorder,
     kb_wishlist_settings,
@@ -482,7 +483,7 @@ async def cb_wishlist_rename(
     await smart_edit_or_send(
         callback,
         texts.WISHLIST_ASK_NEW_TITLE.format(title=html.escape(wl.title)),
-        reply_markup=kb_cancel(),
+        reply_markup=kb_rename_wishlist(wl.id, callback_data.page),
     )
     await callback.answer()
 
@@ -492,12 +493,15 @@ async def process_wishlist_new_title(
     message: Message, db_user: User, state: FSMContext
 ) -> None:
     title = (message.text or "").strip()
-    if not title or len(title) > 100:
-        await message.answer(texts.WISHLIST_TITLE_TOO_LONG, reply_markup=kb_cancel())
-        return
     data = await state.get_data()
     wl_id: int = data["edit_wishlist_id"]
     page: int = data.get("edit_wishlist_page", 1)
+    if not title or len(title) > 100:
+        await message.answer(
+            texts.WISHLIST_TITLE_TOO_LONG,
+            reply_markup=kb_rename_wishlist(wl_id, page),
+        )
+        return
     wl = await rename_wishlist(wl_id, db_user.id, title)
     await state.clear()
     if wl is None:
