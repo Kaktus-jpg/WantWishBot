@@ -16,7 +16,6 @@ from aiogram.utils.chat_action import ChatActionMiddleware
 from wantwishbot.bot.handlers import router as root_router
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.utils.middlewares import UserSyncMiddleware
-from wantwishbot.bot.utils.premium_icons import PremiumIconMiddleware
 from wantwishbot.config import ADMIN_IDS, BOT_TOKEN, DATABASE_URL, REDIS_URL
 from wantwishbot.db.engine import init_db
 
@@ -113,7 +112,6 @@ async def main() -> None:
             link_preview_is_disabled=True,
         ),
     )
-    bot.session.middleware(PremiumIconMiddleware())
 
     if REDIS_URL:
         from aiogram.fsm.storage.redis import RedisStorage
