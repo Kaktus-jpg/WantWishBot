@@ -1303,6 +1303,24 @@ def kb_cancel() -> InlineKeyboardMarkup:
     )
 
 
+def kb_new_wish(wishlist_id: int | None = None) -> InlineKeyboardMarkup:
+    """Экран создания желания: назад в прошлое меню и в главное меню."""
+    if wishlist_id:
+        back_cb = WishlistCD(action="view", wishlist_id=wishlist_id, page=1).pack()
+        back_text = texts.BTN_BACK_TO_WISHLIST
+    else:
+        back_cb = MenuCD(action="wishes").pack()
+        back_text = texts.BTN_BACK
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn(back_text, back_cb, emoji_key="back"),
+                _btn(texts.BTN_MAIN_MENU, MenuCD(action="main").pack(), emoji_key="home"),
+            ]
+        ]
+    )
+
+
 def kb_admin_panel(debug_enabled: bool) -> InlineKeyboardMarkup:
     debug_btn_text = (
         texts.BTN_ADMIN_DEBUG_ON if debug_enabled else texts.BTN_ADMIN_DEBUG_OFF

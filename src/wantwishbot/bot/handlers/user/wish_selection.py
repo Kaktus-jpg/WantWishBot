@@ -9,8 +9,13 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
 
 from wantwishbot.bot.database.models import User, Wish
-from wantwishbot.bot.database.requests import delete_wish, get_user_wishes, toggle_wish_fulfilled
+from wantwishbot.bot.database.requests import (
+    delete_wish,
+    get_user_wishes,
+    toggle_wish_fulfilled,
+)
 from wantwishbot.bot.handlers.user.wishes import render_wishes_list
+from wantwishbot.bot.keyboards.builders import _btn
 from wantwishbot.bot.keyboards.callbacks import MenuCD
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
@@ -37,6 +42,22 @@ def _button(label: str, token: str, action: str, page: int, wish_id: int = 0) ->
     )
 
 
+def _action(
+    label: str,
+    token: str,
+    action: str,
+    page: int,
+    emoji_key: str,
+    style: str | None = None,
+) -> InlineKeyboardButton:
+    return _btn(
+        label,
+        PickCD(token=token, action=action, page=page).pack(),
+        style=style,
+        emoji_key=emoji_key,
+    )
+
+
 async def _show(callback: CallbackQuery, state: FSMContext, wishes: list[Wish], selected: set[int], page: int) -> None:
     items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
     token = token_hex(6)
@@ -54,12 +75,21 @@ async def _show(callback: CallbackQuery, state: FSMContext, wishes: list[Wish], 
         rows.append(nav)
     if selected:
         rows.extend([
-            [_button("Отметить выбранные исполненными", token, "done", safe_page)],
-            [_button("Вернуть выбранные в активные", token, "active", safe_page)],
-            [_button(f"Удалить выбранные ({len(selected)})", token, "delete", safe_page)],
-            [_button("Сбросить выбор", token, "clear", safe_page)],
+            [_action("Отметить выбранные исполненными", token, "done", safe_page, "done")],
+            [_action("Вернуть выбранные в активные", token, "active", safe_page, "refresh")],
+            [
+                _action(
+                    f"Удалить выбранные ({len(selected)})",
+                    token,
+                    "delete",
+                    safe_page,
+                    "delete",
+                    style="danger",
+                )
+            ],
+            [_action("Сбросить выбор", token, "clear", safe_page, "cancel")],
         ])
-    rows.append([_button(texts.BTN_BACK, token, "back", safe_page)])
+    rows.append([_action(texts.BTN_BACK, token, "back", safe_page, "back")])
     await smart_edit_or_send(
         callback,
         f"Отметьте нужные желания. Выбрано: {len(selected)}. Страница {safe_page}/{total_pages}.",
@@ -109,8 +139,17 @@ async def handle_selection(callback: CallbackQuery, callback_data: PickCD, db_us
             callback,
             f"Удалить выбранные желания ({len(selected)})? Они исчезнут и из вишлистов. Это действие нельзя отменить.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [_button(f"Да, удалить ({len(selected)})", token, "confirm", page)],
-                [_button(texts.BTN_CANCEL, token, "page", page)],
+                [
+                    _action(
+                        f"Да, удалить ({len(selected)})",
+                        token,
+                        "confirm",
+                        page,
+                        "delete",
+                        style="danger",
+                    )
+                ],
+                [_action(texts.BTN_CANCEL, token, "page", page, "cancel")],
             ]),
         )
         await callback.answer()
@@ -128,9 +167,11 @@ async def handle_selection(callback: CallbackQuery, callback_data: PickCD, db_us
         fulfilled = action == "done"
         changed = 0
         for wish_id in sorted(selected):
-            if owned[wish_id].is_fulfilled != fulfilled:
-                if await toggle_wish_fulfilled(wish_id, db_user.id) is not None:
-                    changed += 1
+            if (
+                owned[wish_id].is_fulfilled != fulfilled
+                and await toggle_wish_fulfilled(wish_id, db_user.id) is not None
+            ):
+                changed += 1
         await _show(callback, state, wishes, selected, page)
         result = texts.WISHES_BULK_MARKED_DONE if fulfilled else texts.WISHES_BULK_MARKED_ACTIVE
         await callback.answer(result.format(count=changed))

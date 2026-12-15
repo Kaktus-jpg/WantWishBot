@@ -27,6 +27,7 @@ from wantwishbot.bot.handlers.user.wishlists import render_wishlist_view
 from wantwishbot.bot.keyboards.builders import (
     kb_cancel,
     kb_manage_wish_fields,
+    kb_new_wish,
     kb_wish_detail,
     kb_wish_fields_menu,
     kb_wish_fields_reorder,
@@ -152,7 +153,7 @@ async def cmd_wishes(message: Message, db_user: User, state: FSMContext) -> None
 async def cmd_add_wish(message: Message, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(CreateWishState.waiting_title)
-    await message.answer(texts.WISH_ASK_TITLE, reply_markup=kb_cancel())
+    await message.answer(texts.WISH_ASK_TITLE, reply_markup=kb_new_wish())
 
 
 @router.callback_query(MenuCD.filter(F.action == "wishes"))
@@ -170,7 +171,7 @@ async def cb_wishes(
 async def cb_new_wish(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(CreateWishState.waiting_title)
-    await smart_edit_or_send(callback, texts.WISH_ASK_TITLE, reply_markup=kb_cancel())
+    await smart_edit_or_send(callback, texts.WISH_ASK_TITLE, reply_markup=kb_new_wish())
     await callback.answer()
 
 
@@ -179,12 +180,13 @@ async def process_wish_title(
     message: Message, db_user: User, state: FSMContext
 ) -> None:
     raw_html = (message.html_text or "").strip()
-    if not raw_html:
-        await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=kb_cancel())
-        return
-
     data = await state.get_data()
     target_wl_id: int | None = data.get("target_wishlist_id")
+    if not raw_html:
+        await message.answer(
+            texts.WISH_TITLE_TOO_LONG, reply_markup=kb_new_wish(target_wl_id)
+        )
+        return
 
     if "\n" in raw_html:
         parsed = parse_quick_wishes(raw_html)
@@ -231,7 +233,7 @@ async def process_wish_title(
 
     title = (message.text or "").strip()
     if not title or len(title) > 150:
-        await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=kb_cancel())
+        await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=kb_new_wish(target_wl_id))
         return
 
     wish = await create_wish(
