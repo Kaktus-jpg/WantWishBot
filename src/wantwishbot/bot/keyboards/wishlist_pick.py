@@ -84,7 +84,7 @@ def kb_pick_existing_wishes_multi(
             _btn(
                 texts.BTN_NEW_WISH,
                 WishlistCD(action="new_wish", wishlist_id=wishlist_id).pack(),
-                style="success",
+                style=None if count else "success",
                 emoji_key="add",
             )
         ]
