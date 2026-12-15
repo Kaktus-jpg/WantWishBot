@@ -8,14 +8,19 @@ from wantwishbot.bot.misc import texts
 
 
 def add_select_all_button(kb: InlineKeyboardMarkup, page: int = 1) -> InlineKeyboardMarkup:
-    """Добавляет кнопку «Выбрать все» под кнопкой «Новое желание»."""
+    """Добавляет ручной выбор и кнопку «Выбрать все» под кнопкой «Новое желание»."""
     rows = [list(row) for row in kb.inline_keyboard]
     select_row = [
+        _btn(
+            "Выбрать",
+            MenuCD(action="wishes_pick", page=page).pack(),
+            emoji_key="unselected",
+        ),
         _btn(
             texts.BTN_SELECT_ALL_WISHES,
             MenuCD(action="wishes_all", page=page).pack(),
             emoji_key="selected",
-        )
+        ),
     ]
     new_wish_cb = MenuCD(action="new_wish").pack()
     idx = next(
@@ -70,7 +75,7 @@ def kb_wishes_all_actions(page: int = 1) -> InlineKeyboardMarkup:
                     emoji_key="home",
                 ),
             ],
-        ]
+        ],
     )
 
 
@@ -92,5 +97,5 @@ def kb_wishes_delete_confirm(count: int, page: int = 1) -> InlineKeyboardMarkup:
                     emoji_key="cancel",
                 )
             ],
-        ]
+        ],
     )
