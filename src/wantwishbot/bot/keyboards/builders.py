@@ -1313,6 +1313,17 @@ def kb_wishes_back(wish_id: int, wishlist_id: int = 0, page: int = 1) -> InlineK
     )
 
 
+def kb_new_wish(wishlist_id: int | None = None) -> InlineKeyboardMarkup:
+    """Экран создания желания: назад в прошлое меню и в главное меню."""
+    if wishlist_id:
+        back_cb = WishlistCD(
+            action="add_existing", wishlist_id=wishlist_id, page=1
+        ).pack()
+    else:
+        back_cb = MenuCD(action="wishes").pack()
+    return kb_back_main(back_cb)
+
+
 def kb_rename_wishlist(wishlist_id: int, page: int = 1) -> InlineKeyboardMarkup:
     """Экран переименования вишлиста: назад в настройки и в главное меню."""
     return InlineKeyboardMarkup(
