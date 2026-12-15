@@ -20,7 +20,7 @@ from wantwishbot.bot.database.requests import (
     toggle_wish_fulfilled,
 )
 from wantwishbot.bot.handlers.user.wishes import render_wishes_list
-from wantwishbot.bot.keyboards.builders import _btn
+from wantwishbot.bot.keyboards.builders import _btn, _pagination_row
 from wantwishbot.bot.keyboards.callbacks import MenuCD
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
@@ -81,11 +81,12 @@ async def _show(callback: CallbackQuery | Message, state: FSMContext, wishes: li
                 )
             ]
         )
-    nav = []
-    if safe_page > 1:
-        nav.append(_button(texts.BTN_PREV_PAGE, token, "page", safe_page - 1))
-    if safe_page < total_pages:
-        nav.append(_button(texts.BTN_NEXT_PAGE, token, "page", safe_page + 1))
+    nav = _pagination_row(
+        page=safe_page,
+        total_pages=total_pages,
+        prev_cb=PickCD(token=token, action="page", page=safe_page - 1).pack(),
+        next_cb=PickCD(token=token, action="page", page=safe_page + 1).pack(),
+    )
     if nav:
         rows.append(nav)
     if len(selected) < len(wishes):
@@ -111,7 +112,7 @@ async def _show(callback: CallbackQuery | Message, state: FSMContext, wishes: li
     rows.append([_action(texts.BTN_BACK, token, "back", safe_page, "back")])
     await smart_edit_or_send(
         callback,
-        f"Отметьте нужные желания. Выбрано: {len(selected)}. Страница {safe_page}/{total_pages}.",
+        texts.WISHES_SELECT_TEXT.format(count=len(selected), total=len(wishes)),
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
