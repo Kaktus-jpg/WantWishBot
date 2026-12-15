@@ -1343,6 +1343,33 @@ def kb_rename_wishlist(wishlist_id: int, page: int = 1) -> InlineKeyboardMarkup:
     )
 
 
+def kb_rename_wish(
+    wish_id: int, wishlist_id: int = 0, page: int = 1
+) -> InlineKeyboardMarkup:
+    """Экран переименования желания: назад в меню характеристик и в главное меню."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn(
+                    texts.BTN_BACK,
+                    WishCD(
+                        action="fields_menu",
+                        wish_id=wish_id,
+                        wishlist_id=wishlist_id,
+                        page=page,
+                    ).pack(),
+                    emoji_key="back",
+                ),
+                _btn(
+                    texts.BTN_MAIN_MENU,
+                    MenuCD(action="main").pack(),
+                    emoji_key="home",
+                ),
+            ]
+        ]
+    )
+
+
 def kb_admin_panel(debug_enabled: bool) -> InlineKeyboardMarkup:
     debug_btn_text = (
         texts.BTN_ADMIN_DEBUG_ON if debug_enabled else texts.BTN_ADMIN_DEBUG_OFF
