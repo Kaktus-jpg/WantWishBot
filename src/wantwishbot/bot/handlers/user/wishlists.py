@@ -26,6 +26,7 @@ from wantwishbot.bot.database.requests import (
 from wantwishbot.bot.keyboards.builders import (
     kb_back_to_wishlist,
     kb_cancel,
+    kb_new_wish,
     kb_wishlist_created,
     kb_wishlist_reorder,
     kb_wishlist_settings,
@@ -720,7 +721,11 @@ async def cb_wishlist_new_wish(
     await state.clear()
     await state.update_data(target_wishlist_id=callback_data.wishlist_id)
     await state.set_state(CreateWishState.waiting_title)
-    await smart_edit_or_send(callback, texts.WISH_ASK_TITLE, reply_markup=kb_cancel())
+    await smart_edit_or_send(
+        callback,
+        texts.WISH_ASK_TITLE,
+        reply_markup=kb_new_wish(callback_data.wishlist_id),
+    )
     await callback.answer()
 
 
