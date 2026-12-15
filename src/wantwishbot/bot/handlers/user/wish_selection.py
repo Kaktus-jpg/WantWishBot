@@ -6,7 +6,12 @@ from aiogram import F, Router
 from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 from wantwishbot.bot.database.models import User, Wish
 from wantwishbot.bot.database.requests import (
@@ -58,7 +63,7 @@ def _action(
     )
 
 
-async def _show(callback: CallbackQuery, state: FSMContext, wishes: list[Wish], selected: set[int], page: int) -> None:
+async def _show(callback: CallbackQuery | Message, state: FSMContext, wishes: list[Wish], selected: set[int], page: int) -> None:
     items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
     token = token_hex(6)
     await state.set_data({"token": token, "selected": sorted(selected), "confirming": False})
@@ -116,6 +121,23 @@ async def open_selection(callback: CallbackQuery, callback_data: MenuCD, db_user
     await state.set_state(Selection.picking)
     await _show(callback, state, wishes, set(), callback_data.page)
     await callback.answer()
+
+
+async def open_selection_all(
+    target: CallbackQuery | Message, db_user: User, state: FSMContext, page: int
+) -> None:
+    """Открывает ручной выбор, где сразу отмечены все желания."""
+    wishes = await get_user_wishes(db_user.id)
+    if not wishes:
+        if isinstance(target, CallbackQuery):
+            await target.answer(texts.WISHES_BULK_NOTHING, show_alert=True)
+        else:
+            await target.answer(texts.WISHES_BULK_NOTHING)
+        return
+    await state.set_state(Selection.picking)
+    await _show(target, state, wishes, {w.id for w in wishes}, page)
+    if isinstance(target, CallbackQuery):
+        await target.answer()
 
 
 @router.callback_query(PickCD.filter())
