@@ -471,9 +471,9 @@ async def process_field_name(
 ) -> None:
     raw_html = (message.html_text or "").strip()
     quick_fields = parse_quick_fields(raw_html)
+    data = await state.get_data()
 
     if quick_fields:
-        data = await state.get_data()
         wish_id: int = data["edit_wish_id"]
         wishlist_id: int = data.get("edit_wishlist_id", 0)
         page: int = data.get("edit_page", 1)
@@ -493,7 +493,6 @@ async def process_field_name(
 
     name = raw_html
     if not name or len(name) > 100:
-        data = await state.get_data()
         await message.answer(
             texts.WISH_FIELD_NAME_TOO_LONG,
             reply_markup=kb_wishes_back(
