@@ -4,8 +4,6 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from wantwishbot.bot.keyboards.builders import _btn, _pagination_row
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
-from wantwishbot.bot.keyboards.wish_folders import FolderCD
-from wantwishbot.bot.misc import folder_texts as ft
 from wantwishbot.bot.misc import texts
 from wantwishbot.db.repositories.wishlist_access import WishlistViewerEntry
 
@@ -19,7 +17,7 @@ _SOURCE_BADGE: dict[str, str] = {
 def add_access_button_to_settings(
     kb: InlineKeyboardMarkup, wishlist_id: int, page: int = 1
 ) -> InlineKeyboardMarkup:
-    """Добавляет кнопки «Кто имеет доступ» и «Сгруппировать в папку» в настройки вишлиста."""
+    """Добавляет кнопку «Кто имеет доступ» в клавиатуру настроек вишлиста."""
     rows = [list(row) for row in kb.inline_keyboard]
     access_row = [
         _btn(
@@ -28,16 +26,8 @@ def add_access_button_to_settings(
             emoji_key="friends",
         )
     ]
-    group_row = [
-        _btn(
-            ft.BTN_GROUP_IN_WISHLIST,
-            FolderCD(action="wl_group", wishlist_id=wishlist_id).pack(),
-            emoji_key="list",
-        )
-    ]
     insert_idx = max(0, len(rows) - 1)
     rows.insert(insert_idx, access_row)
-    rows.insert(insert_idx + 1, group_row)
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

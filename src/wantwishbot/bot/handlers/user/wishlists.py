@@ -36,6 +36,7 @@ from wantwishbot.bot.keyboards.builders import (
     kb_wishlists_reorder,
 )
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
+from wantwishbot.bot.keyboards.wish_folders import add_group_button_to_wishlist_view
 from wantwishbot.bot.keyboards.wishlist_access import (
     add_access_button_to_settings,
     kb_wishlist_access_list,
@@ -156,6 +157,8 @@ async def render_wishlist_view(
         total_pages,
         offset,
     )
+    if wishes:
+        kb = add_group_button_to_wishlist_view(kb, wl.id)
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 

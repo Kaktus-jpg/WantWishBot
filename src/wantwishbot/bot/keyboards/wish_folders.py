@@ -43,6 +43,38 @@ def _wishlist_back(wishlist_id: int) -> str:
     ).pack()
 
 
+def add_group_button_to_wishlist_view(
+    kb: InlineKeyboardMarkup, wishlist_id: int
+) -> InlineKeyboardMarkup:
+    """Добавляет кнопку «Сгруппировать в папку» под кнопкой «Добавить желание» в вишлисте."""
+    from wantwishbot.bot.keyboards.callbacks import WishlistCD
+
+    rows = [list(row) for row in kb.inline_keyboard]
+    group_row = [
+        _btn(
+            ft.BTN_GROUP_IN_WISHLIST,
+            FolderCD(action="wl_group", wishlist_id=wishlist_id).pack(),
+            emoji_key="list",
+        )
+    ]
+    add_wish_cb = WishlistCD(
+        action="add_existing", wishlist_id=wishlist_id, page=1
+    ).pack()
+    idx = next(
+        (
+            i
+            for i, row in enumerate(rows)
+            if any(b.callback_data == add_wish_cb for b in row)
+        ),
+        None,
+    )
+    if idx is None:
+        rows.append(group_row)
+    else:
+        rows.insert(idx + 1, group_row)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 def kb_folders_list(
     folders: Sequence[WishFolder],
     page: int,
