@@ -386,17 +386,27 @@ def kb_scope_pick(
                 )
             ]
         )
-    if total_wishes:
-        rows.append(
-            [
-                _btn(
-                    ft.BTN_SELECT_ALL_TOGGLE,
-                    FolderCD(
-                        action="wl_all", wishlist_id=wishlist_id, page=page
-                    ).pack(),
-                )
-            ]
+    bulk_row: list[InlineKeyboardButton] = []
+    if len(selected_ids) < total_wishes:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_ALL.format(count=total_wishes),
+                FolderCD(
+                    action="wl_all", wishlist_id=wishlist_id, page=page
+                ).pack(),
+                emoji_key="selected",
+            )
         )
+    if selected_ids:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_CLEAR,
+                FolderCD(action="wl_group", wishlist_id=wishlist_id).pack(),
+                emoji_key="cancel",
+            )
+        )
+    if bulk_row:
+        rows.append(bulk_row)
     if selected_ids:
         rows.append(
             [
@@ -409,13 +419,10 @@ def kb_scope_pick(
             ]
         )
     rows.append(
-        [
-            _btn(
-                texts.BTN_CANCEL,
-                FolderCD(action="cancel_scope", wishlist_id=wishlist_id).pack(),
-                emoji_key="cancel",
-            )
-        ]
+        _nav_row(
+            texts.BTN_BACK_TO_WISHLIST,
+            FolderCD(action="cancel_scope", wishlist_id=wishlist_id).pack(),
+        )
     )
     pag = _pagination_row(
         page=page,
