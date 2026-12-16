@@ -20,6 +20,7 @@ from wantwishbot.bot.keyboards.builders import (
     kb_shared_wishlist,
 )
 from wantwishbot.bot.keyboards.callbacks import SharedCD
+from wantwishbot.bot.keyboards.wishlist_sections import add_sections_to_shared_view
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import MenuState
@@ -31,6 +32,7 @@ from wantwishbot.bot.utils.helpers import (
 from wantwishbot.db.repositories.wishlist_access import (
     is_user_restricted_from_wishlist,
 )
+from wantwishbot.db.repositories.wishlist_sections import get_sections_with_wishes
 
 router = Router(name="user_shared")
 
@@ -56,7 +58,15 @@ async def render_shared_wishlist(
         return
     await state.set_state(MenuState.shared_wishlist_view)
     all_wishes = [w for w in await get_wishlist_wishes(wl.id) if not w.is_fulfilled]
-    page_items, safe_page, total_pages = paginate(all_wishes, page, ITEMS_PER_PAGE)
+    raw_sections = await get_sections_with_wishes(wl.id)
+    sections = [
+        (s, active)
+        for s, sw in raw_sections
+        if (active := [w for w in sw if not w.is_fulfilled])
+    ]
+    in_sections = {w.id for _, sw in sections for w in sw}
+    unsectioned = [w for w in all_wishes if w.id not in in_sections]
+    page_items, safe_page, total_pages = paginate(unsectioned, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
     already_friends = await is_friend(db_user.id, wl.owner_id)
     owner_name = html.escape(wl.owner.display_label)
@@ -84,6 +94,8 @@ async def render_shared_wishlist(
         offset=offset,
         from_friend_id=from_friend_id,
     )
+    if sections:
+        kb = add_sections_to_shared_view(kb, wl.id, sections, from_friend_id)
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 

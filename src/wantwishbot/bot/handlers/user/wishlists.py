@@ -36,13 +36,13 @@ from wantwishbot.bot.keyboards.builders import (
     kb_wishlists_reorder,
 )
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
-from wantwishbot.bot.keyboards.wish_folders import add_group_button_to_wishlist_view
 from wantwishbot.bot.keyboards.wishlist_access import (
     add_access_button_to_settings,
     kb_wishlist_access_list,
 )
 from wantwishbot.bot.keyboards.wishlist_choose import kb_choose_wishlist
 from wantwishbot.bot.keyboards.wishlist_pick import kb_pick_existing_wishes_multi
+from wantwishbot.bot.keyboards.wishlist_sections import add_sections_to_wishlist_view
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import (
@@ -57,6 +57,7 @@ from wantwishbot.db.repositories.wishlist_access import (
     get_wishlist_viewers,
     toggle_wishlist_user_restriction,
 )
+from wantwishbot.db.repositories.wishlist_sections import get_sections_with_wishes
 
 router = Router(name="user_wishlists")
 
@@ -131,7 +132,10 @@ async def render_wishlist_view(
         return
     await state.set_state(MenuState.wishlist_view)
     wishes = await get_wishlist_wishes(wl.id)
-    page_items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
+    sections = await get_sections_with_wishes(wl.id)
+    in_sections = {w.id for _, sw in sections for w in sw}
+    unsectioned = [w for w in wishes if w.id not in in_sections]
+    page_items, safe_page, total_pages = paginate(unsectioned, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
     visibility = (
         texts.WISHLIST_VISIBILITY_PUBLIC
@@ -152,13 +156,14 @@ async def render_wishlist_view(
     kb = kb_wishlist_view(
         wl.id,
         page_items,
-        len(wishes),
+        len(unsectioned),
         safe_page,
         total_pages,
         offset,
     )
-    if wishes:
-        kb = add_group_button_to_wishlist_view(kb, wl.id)
+    kb = add_sections_to_wishlist_view(
+        kb, wl.id, sections, has_wishes=bool(wishes)
+    )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
