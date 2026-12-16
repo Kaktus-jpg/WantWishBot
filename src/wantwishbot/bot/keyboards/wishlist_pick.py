@@ -6,6 +6,8 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from wantwishbot.bot.keyboards.builders import _btn, _pagination_row
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
+from wantwishbot.bot.keyboards.wish_folders import FolderCD
+from wantwishbot.bot.misc import folder_texts as ft
 from wantwishbot.bot.misc import texts
 from wantwishbot.db.models import Wish
 
@@ -63,6 +65,16 @@ def kb_pick_existing_wishes_multi(
                 ),
             ]
         )
+
+    rows.append(
+        [
+            _btn(
+                ft.BTN_FOLDERS,
+                FolderCD(action="list", wishlist_id=wishlist_id).pack(),
+                emoji_key="list",
+            )
+        ]
+    )
 
     count = len(selected_ids)
     if count:

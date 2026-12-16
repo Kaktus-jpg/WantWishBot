@@ -53,6 +53,9 @@ class User(Base):
         cascade="all, delete-orphan",
         foreign_keys="Wish.owner_id",
     )
+    folders: Mapped[list[WishFolder]] = relationship(
+        back_populates="owner", cascade="all, delete-orphan"
+    )
 
     @property
     def full_name(self) -> str:
@@ -118,6 +121,9 @@ class Wish(Base):
     wishlist_links: Mapped[list[WishlistItem]] = relationship(
         back_populates="wish", cascade="all, delete-orphan"
     )
+    folder_links: Mapped[list[WishFolderItem]] = relationship(
+        back_populates="wish", cascade="all, delete-orphan"
+    )
 
 
 class WishField(Base):
@@ -156,6 +162,52 @@ class WishlistItem(Base):
 
     wishlist: Mapped[Wishlist] = relationship(back_populates="items")
     wish: Mapped[Wish] = relationship(back_populates="wishlist_links")
+
+
+class WishFolder(Base):
+    """Папка, в которую владелец группирует свои желания.
+
+    Одно желание может лежать в нескольких папках одновременно.
+    """
+
+    __tablename__ = "wish_folders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(100), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    owner: Mapped[User] = relationship(back_populates="folders")
+    items: Mapped[list[WishFolderItem]] = relationship(
+        back_populates="folder", cascade="all, delete-orphan"
+    )
+
+
+class WishFolderItem(Base):
+    __tablename__ = "wish_folder_items"
+    __table_args__ = (
+        UniqueConstraint("folder_id", "wish_id", name="uq_folder_wish"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    folder_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("wish_folders.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    wish_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("wishes.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    folder: Mapped[WishFolder] = relationship(back_populates="items")
+    wish: Mapped[Wish] = relationship(back_populates="folder_links")
 
 
 class Friendship(Base):

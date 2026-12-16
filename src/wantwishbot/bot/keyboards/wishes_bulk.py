@@ -4,17 +4,24 @@ from aiogram.types import InlineKeyboardMarkup
 
 from wantwishbot.bot.keyboards.builders import _btn
 from wantwishbot.bot.keyboards.callbacks import MenuCD
+from wantwishbot.bot.keyboards.wish_folders import FolderCD
+from wantwishbot.bot.misc import folder_texts as ft
 from wantwishbot.bot.misc import texts
 
 
 def add_select_all_button(kb: InlineKeyboardMarkup, page: int = 1) -> InlineKeyboardMarkup:
-    """Добавляет кнопку «Выбрать» под кнопкой «Новое желание»."""
+    """Добавляет кнопки «Выбрать» и «Папки» под кнопкой «Новое желание»."""
     rows = [list(row) for row in kb.inline_keyboard]
     select_row = [
         _btn(
             "Выбрать",
             MenuCD(action="wishes_pick", page=page).pack(),
             emoji_key="unselected",
+        ),
+        _btn(
+            ft.BTN_FOLDERS,
+            FolderCD(action="list").pack(),
+            emoji_key="list",
         ),
     ]
     new_wish_cb = MenuCD(action="new_wish").pack()

@@ -19,9 +19,14 @@ from wantwishbot.bot.database.requests import (
     get_user_wishes,
     toggle_wish_fulfilled,
 )
+from wantwishbot.bot.handlers.user.wish_folders import (
+    start_fields_flow,
+    start_group_flow,
+)
 from wantwishbot.bot.handlers.user.wishes import render_wishes_list
 from wantwishbot.bot.keyboards.builders import _btn, _pagination_row
 from wantwishbot.bot.keyboards.callbacks import MenuCD
+from wantwishbot.bot.misc import folder_texts as ft
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.utils.helpers import paginate, smart_edit_or_send
@@ -95,6 +100,8 @@ async def _show(callback: CallbackQuery | Message, state: FSMContext, wishes: li
         )
     if selected:
         rows.extend([
+            [_action(ft.BTN_GROUP_SELECTED, token, "folder", safe_page, "list")],
+            [_action(ft.BTN_FIELDS_SELECTED, token, "fields", safe_page, "fields")],
             [_action("Отметить выбранные исполненными", token, "done", safe_page, "done")],
             [_action("Вернуть выбранные в активные", token, "active", safe_page, "refresh")],
             [
@@ -171,6 +178,15 @@ async def handle_selection(callback: CallbackQuery, callback_data: PickCD, db_us
         selected = set(owned)
     elif action == "clear":
         selected.clear()
+    elif action in {"folder", "fields"} and selected:
+        if action == "folder":
+            await start_group_flow(
+                callback, db_user, state, sorted(selected), page=page
+            )
+        else:
+            await start_fields_flow(callback, state, sorted(selected), page=page)
+        await callback.answer()
+        return
     elif action == "delete" and selected:
         token = token_hex(6)
         await state.set_data({"token": token, "selected": sorted(selected), "confirming": True})
