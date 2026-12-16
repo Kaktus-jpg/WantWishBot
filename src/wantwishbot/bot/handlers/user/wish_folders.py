@@ -7,14 +7,17 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
-from wantwishbot.bot.database.models import User
+from wantwishbot.bot.database.models import User, Wish
 from wantwishbot.bot.handlers.user.wishes import render_wishes_list
 from wantwishbot.bot.handlers.user.wishlists import (
     render_pick_existing_wishes,
     render_wishlist_view,
 )
+from wantwishbot.bot.keyboards.callbacks import MenuCD
 from wantwishbot.bot.keyboards.wish_folders import (
     FolderCD,
+    kb_add_pick,
+    kb_back_main,
     kb_cancel,
     kb_choose_folder,
     kb_delete_confirm,
@@ -31,6 +34,7 @@ from wantwishbot.bot.states.user_states import MenuState
 from wantwishbot.bot.utils.helpers import (
     paginate,
     parse_quick_fields,
+    parse_quick_wishes,
     smart_edit_or_send,
 )
 from wantwishbot.db.repositories.wish_folders import (
@@ -44,7 +48,14 @@ from wantwishbot.db.repositories.wish_folders import (
     remove_wish_from_folder,
     rename_folder,
 )
+from wantwishbot.db.repositories.wishes import (
+    create_wish,
+    create_wishes_bulk,
+    get_user_wishes,
+    get_wish_by_id,
+)
 from wantwishbot.db.repositories.wishlists import (
+    add_wish_to_wishlist,
     get_wishes_not_in_wishlist,
     get_wishlist_by_id,
     get_wishlist_wishes,
@@ -57,6 +68,7 @@ class FolderState(StatesGroup):
     waiting_title = State()
     waiting_new_title = State()
     waiting_fields = State()
+    waiting_new_wish = State()
 
 
 async def _folder_or_alert(
@@ -67,6 +79,11 @@ async def _folder_or_alert(
         await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
         return None
     return folder
+
+
+async def _available_for_folder(owner_id: int, folder_id: int) -> list[Wish]:
+    in_folder = {w.id for w in await get_folder_wishes(folder_id)}
+    return [w for w in await get_user_wishes(owner_id) if w.id not in in_folder]
 
 
 async def render_folders_list(
@@ -155,6 +172,44 @@ async def render_folder_edit(
     await smart_edit_or_send(target, text, reply_markup=markup)
 
 
+async def render_add_pick(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    folder_id: int,
+    page: int = 1,
+) -> None:
+    folder = await get_folder_by_id(folder_id)
+    if folder is None or folder.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    available = await _available_for_folder(db_user.id, folder.id)
+    data = await state.get_data()
+    stored = data.get("fw_add_sel", []) if data.get("fw_add_folder") == folder.id else []
+    valid = {w.id for w in available}
+    selected = [wish_id for wish_id in stored if wish_id in valid]
+    await state.update_data(fw_add_folder=folder.id, fw_add_sel=selected)
+    items, safe_page, total_pages = paginate(available, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    title = html.escape(folder.title)
+    if available:
+        text = ft.ADD_PICK_HEADER.format(
+            title=title, selected=len(selected), total=len(available)
+        )
+    else:
+        text = ft.ADD_PICK_EMPTY.format(title=title)
+    markup = kb_add_pick(
+        folder.id,
+        items,
+        set(selected),
+        len(available),
+        safe_page,
+        total_pages,
+        offset,
+    )
+    await smart_edit_or_send(target, text, reply_markup=markup)
+
+
 async def render_choose_folder(
     target: Message | CallbackQuery,
     db_user: User,
@@ -237,7 +292,9 @@ async def start_fields_flow(
     await smart_edit_or_send(
         target,
         ft.BULK_FIELDS_ASK.format(count=len(ids)),
-        reply_markup=kb_cancel(),
+        reply_markup=kb_back_main(
+            texts.BTN_BACK, MenuCD(action="wishes", page=page).pack()
+        ),
     )
 
 
@@ -475,19 +532,166 @@ async def cb_cancel_flow(
 async def process_bulk_fields(
     message: Message, db_user: User, state: FSMContext
 ) -> None:
-    fields = parse_quick_fields((message.html_text or "").strip())
-    if not fields:
-        await message.answer(ft.BULK_FIELDS_INVALID, reply_markup=kb_cancel())
-        return
     data = await state.get_data()
     ids: list[int] = list(data.get("fw_ids", []))
     page: int = data.get("fw_page", 1)
+    fields = parse_quick_fields((message.html_text or "").strip())
+    if not fields:
+        await message.answer(
+            ft.BULK_FIELDS_INVALID,
+            reply_markup=kb_back_main(
+                texts.BTN_BACK, MenuCD(action="wishes", page=page).pack()
+            ),
+        )
+        return
     updated = await add_fields_to_wishes(db_user.id, ids, fields)
     await state.clear()
     await message.answer(
         ft.BULK_FIELDS_DONE.format(fields=len(fields), wishes=updated)
     )
     await render_wishes_list(message, db_user, state, page=page)
+
+
+@router.callback_query(FolderCD.filter(F.action == "add_open"))
+async def cb_add_open(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await state.set_state(None)
+    await state.set_data({})
+    await render_add_pick(callback, db_user, state, callback_data.folder_id)
+    await callback.answer()
+
+
+@router.callback_query(FolderCD.filter(F.action.in_({"add_page", "add_toggle", "add_all"})))
+async def cb_add_update(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    folder_id = callback_data.folder_id
+    data = await state.get_data()
+    stored = list(data.get("fw_add_sel", [])) if data.get("fw_add_folder") == folder_id else []
+    if callback_data.action == "add_toggle":
+        if callback_data.wish_id in stored:
+            stored.remove(callback_data.wish_id)
+        else:
+            stored.append(callback_data.wish_id)
+    elif callback_data.action == "add_all":
+        folder = await get_folder_by_id(folder_id)
+        if folder is not None and folder.owner_id == db_user.id:
+            stored = [w.id for w in await _available_for_folder(db_user.id, folder.id)]
+    await state.update_data(fw_add_folder=folder_id, fw_add_sel=stored)
+    await render_add_pick(
+        callback, db_user, state, folder_id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(FolderCD.filter(F.action == "add_confirm"))
+async def cb_add_confirm(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    folder = await _folder_or_alert(callback, db_user, callback_data.folder_id)
+    if folder is None:
+        return
+    data = await state.get_data()
+    stored = data.get("fw_add_sel", []) if data.get("fw_add_folder") == folder.id else []
+    if not stored:
+        await callback.answer(ft.FOLDER_NOTHING_SELECTED, show_alert=True)
+        return
+    added = await add_wishes_to_folder(folder.id, db_user.id, list(stored))
+    await state.clear()
+    await callback.answer(
+        ft.FOLDER_ADDED_ALERT.format(title=folder.title, count=added),
+        show_alert=True,
+    )
+    await render_folder_view(callback, db_user, state, folder.id)
+
+
+@router.callback_query(FolderCD.filter(F.action == "add_new"))
+async def cb_add_new(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    folder = await _folder_or_alert(callback, db_user, callback_data.folder_id)
+    if folder is None:
+        return
+    await state.set_state(FolderState.waiting_new_wish)
+    await state.update_data(fw_add_folder=folder.id)
+    await smart_edit_or_send(
+        callback,
+        texts.WISH_ASK_TITLE,
+        reply_markup=kb_back_main(
+            texts.BTN_BACK, FolderCD(action="add_open", folder_id=folder.id).pack()
+        ),
+    )
+    await callback.answer()
+
+
+@router.message(FolderState.waiting_new_wish, F.text)
+async def process_new_wish_for_folder(
+    message: Message, db_user: User, state: FSMContext
+) -> None:
+    data = await state.get_data()
+    folder_id: int = data.get("fw_add_folder", 0)
+    back = kb_back_main(
+        texts.BTN_BACK, FolderCD(action="add_open", folder_id=folder_id).pack()
+    )
+    raw_html = (message.html_text or "").strip()
+    if not raw_html:
+        await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=back)
+        return
+    parsed = parse_quick_wishes(raw_html) if "\n" in raw_html else None
+    if parsed:
+        created = await create_wishes_bulk(owner_id=db_user.id, items=parsed)
+        wish_ids = [wish.id for wish in created]
+    else:
+        title = (message.text or "").strip()
+        if not title or len(title) > 150:
+            await message.answer(texts.WISH_TITLE_TOO_LONG, reply_markup=back)
+            return
+        wish = await create_wish(owner_id=db_user.id, title=title)
+        wish_ids = [wish.id]
+    added = await add_wishes_to_folder(folder_id, db_user.id, wish_ids)
+    await state.clear()
+    await message.answer(ft.WISHES_ADDED_MESSAGE.format(count=added))
+    await render_folder_view(message, db_user, state, folder_id)
+
+
+@router.callback_query(FolderCD.filter(F.action == "add_to_wl"))
+async def cb_add_to_wishlist(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    wish = await get_wish_by_id(callback_data.wish_id)
+    if (
+        wl is None
+        or wl.owner_id != db_user.id
+        or wish is None
+        or wish.owner_id != db_user.id
+    ):
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    added = await add_wish_to_wishlist(wl.id, wish.id)
+    text = (
+        texts.WISH_ADDED_TO_WISHLIST.format(wish_title=wish.title, wl_title=wl.title)
+        if added
+        else ft.WISH_ALREADY_IN_WISHLIST
+    )
+    await callback.answer(text, show_alert=True)
+    await render_wishlist_view(callback, db_user, state, wl.id)
 
 
 @router.callback_query(FolderCD.filter(F.action == "pick_folder"))

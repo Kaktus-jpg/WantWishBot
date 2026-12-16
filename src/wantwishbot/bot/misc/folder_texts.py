@@ -19,7 +19,7 @@ BTN_GROUP_SELECTED = "Сгруппировать в папку"
 BTN_FIELDS_SELECTED = "Добавить характеристики"
 BTN_GROUP_IN_WISHLIST = "Сгруппировать в папку"
 BTN_NEXT_COUNT = "Далее ({count})"
-BTN_SELECT_ALL_TOGGLE = "Выбрать все / снять"
+BTN_ADD_WISHES = "Добавить желания"
 
 FOLDERS_HEADER = (
     f"{texts.em('list')} <b>Папки желаний</b> (всего: {{total}})\n\n"
@@ -74,6 +74,18 @@ FOLDER_ADDED_ALERT = "Добавлено в папку «{title}»: {count}"
 FOLDER_WISH_REMOVED = "Желание убрано из папки."
 FOLDER_NOTHING_SELECTED = "Сначала отметьте хотя бы одно желание."
 FOLDER_PICKED_ALERT = "Отмечено желаний из папки: {count}"
+WISH_ALREADY_IN_WISHLIST = "Это желание уже есть в этом вишлисте."
+WISHES_ADDED_MESSAGE = f"{texts.em('done')} Добавлено в папку желаний: <b>{{count}}</b>."
+
+ADD_PICK_HEADER = (
+    f"{texts.em('list')} <b>Добавить желания в папку «{{title}}»</b>\n\n"
+    "Отметьте созданные желания или создайте новое.\n"
+    "Выбрано: <b>{selected}</b> из <b>{total}</b>"
+)
+ADD_PICK_EMPTY = (
+    f"{texts.em('list')} <b>Добавить желания в папку «{{title}}»</b>\n\n"
+    "Все ваши желания уже лежат в этой папке. Создайте новое желание:"
+)
 
 CHOOSE_FOLDER_TEXT = (
     f"{texts.em('list')} <b>Сгруппировать в папку</b>\n\n"

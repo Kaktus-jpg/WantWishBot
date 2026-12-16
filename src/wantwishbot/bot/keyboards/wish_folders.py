@@ -35,6 +35,10 @@ def _nav_row(back_text: str, back_cb: str) -> list[InlineKeyboardButton]:
     ]
 
 
+def kb_back_main(back_text: str, back_cb: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[_nav_row(back_text, back_cb)])
+
+
 def _wishlist_back(wishlist_id: int) -> str:
     from wantwishbot.bot.keyboards.callbacks import WishlistCD
 
@@ -135,11 +139,20 @@ def kb_folder_view(
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     for idx, wish in enumerate(wishes, start=offset + 1):
+        if wishlist_id:
+            wish_cb = FolderCD(
+                action="add_to_wl",
+                folder_id=folder.id,
+                wishlist_id=wishlist_id,
+                wish_id=wish.id,
+            ).pack()
+        else:
+            wish_cb = WishCD(action="view", wish_id=wish.id).pack()
         rows.append(
             [
                 _btn(
                     f"{idx}. {_short(wish.title)}",
-                    WishCD(action="view", wish_id=wish.id).pack(),
+                    wish_cb,
                     emoji_key="done" if wish.is_fulfilled else "active",
                 )
             ]
@@ -161,6 +174,16 @@ def kb_folder_view(
                 ]
             )
     else:
+        rows.append(
+            [
+                _btn(
+                    ft.BTN_ADD_WISHES,
+                    FolderCD(action="add_open", folder_id=folder.id).pack(),
+                    style="success",
+                    emoji_key="add",
+                )
+            ]
+        )
         rows.append(
             [
                 _btn(
@@ -190,6 +213,91 @@ def kb_folder_view(
             folder_id=folder.id,
             wishlist_id=wishlist_id,
             page=page + 1,
+        ).pack(),
+    )
+    if pag:
+        rows.append(pag)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_add_pick(
+    folder_id: int,
+    wishes: Sequence[Wish],
+    selected_ids: Collection[int],
+    total_available: int,
+    page: int,
+    total_pages: int,
+    offset: int,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, wish in enumerate(wishes, start=offset + 1):
+        rows.append(
+            [
+                _btn(
+                    f"{idx}. {_short(wish.title)}",
+                    FolderCD(
+                        action="add_toggle",
+                        folder_id=folder_id,
+                        wish_id=wish.id,
+                        page=page,
+                    ).pack(),
+                    emoji_key="selected" if wish.id in selected_ids else "unselected",
+                )
+            ]
+        )
+    bulk_row: list[InlineKeyboardButton] = []
+    if len(selected_ids) < total_available:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_ALL.format(count=total_available),
+                FolderCD(action="add_all", folder_id=folder_id, page=page).pack(),
+                emoji_key="selected",
+            )
+        )
+    if selected_ids:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_CLEAR,
+                FolderCD(action="add_open", folder_id=folder_id).pack(),
+                emoji_key="cancel",
+            )
+        )
+    if bulk_row:
+        rows.append(bulk_row)
+    if selected_ids:
+        rows.append(
+            [
+                _btn(
+                    texts.BTN_PICK_CONFIRM.format(count=len(selected_ids)),
+                    FolderCD(action="add_confirm", folder_id=folder_id).pack(),
+                    style="success",
+                    emoji_key="add",
+                )
+            ]
+        )
+    rows.append(
+        [
+            _btn(
+                texts.BTN_NEW_WISH,
+                FolderCD(action="add_new", folder_id=folder_id).pack(),
+                style=None if selected_ids else "success",
+                emoji_key="add",
+            )
+        ]
+    )
+    rows.append(
+        _nav_row(
+            ft.BTN_BACK_TO_FOLDER, FolderCD(action="view", folder_id=folder_id).pack()
+        )
+    )
+    pag = _pagination_row(
+        page=page,
+        total_pages=total_pages,
+        prev_cb=FolderCD(
+            action="add_page", folder_id=folder_id, page=page - 1
+        ).pack(),
+        next_cb=FolderCD(
+            action="add_page", folder_id=folder_id, page=page + 1
         ).pack(),
     )
     if pag:
