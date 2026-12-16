@@ -91,6 +91,9 @@ class Wishlist(Base):
     items: Mapped[list[WishlistItem]] = relationship(
         back_populates="wishlist", cascade="all, delete-orphan"
     )
+    sections: Mapped[list[WishlistSection]] = relationship(
+        back_populates="wishlist", cascade="all, delete-orphan"
+    )
 
 
 class Wish(Base):
@@ -122,6 +125,9 @@ class Wish(Base):
         back_populates="wish", cascade="all, delete-orphan"
     )
     folder_links: Mapped[list[WishFolderItem]] = relationship(
+        back_populates="wish", cascade="all, delete-orphan"
+    )
+    section_links: Mapped[list[WishlistSectionItem]] = relationship(
         back_populates="wish", cascade="all, delete-orphan"
     )
 
@@ -162,6 +168,55 @@ class WishlistItem(Base):
 
     wishlist: Mapped[Wishlist] = relationship(back_populates="items")
     wish: Mapped[Wish] = relationship(back_populates="wishlist_links")
+
+
+class WishlistSection(Base):
+    """Папка внутри вишлиста: её видят и владелец, и друзья.
+
+    Желание может лежать в нескольких папках одного вишлиста.
+    """
+
+    __tablename__ = "wishlist_sections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    wishlist_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("wishlists.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(100), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    wishlist: Mapped[Wishlist] = relationship(back_populates="sections")
+    items: Mapped[list[WishlistSectionItem]] = relationship(
+        back_populates="section", cascade="all, delete-orphan"
+    )
+
+
+class WishlistSectionItem(Base):
+    __tablename__ = "wishlist_section_items"
+    __table_args__ = (
+        UniqueConstraint("section_id", "wish_id", name="uq_section_wish"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    section_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("wishlist_sections.id", ondelete="CASCADE"),
+        index=True,
+        nullable=False,
+    )
+    wish_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("wishes.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    section: Mapped[WishlistSection] = relationship(back_populates="items")
+    wish: Mapped[Wish] = relationship(back_populates="section_links")
 
 
 class WishFolder(Base):
