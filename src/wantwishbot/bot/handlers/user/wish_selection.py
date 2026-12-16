@@ -96,7 +96,15 @@ async def _show(callback: CallbackQuery | Message, state: FSMContext, wishes: li
         rows.append(nav)
     if len(selected) < len(wishes):
         rows.append(
-            [_action(texts.BTN_SELECT_ALL_WISHES, token, "all", safe_page, "selected")]
+            [
+                _action(
+                    texts.BTN_PICK_ALL.format(count=len(wishes)),
+                    token,
+                    "all",
+                    safe_page,
+                    "selected",
+                )
+            ]
         )
     if selected:
         rows.extend([
