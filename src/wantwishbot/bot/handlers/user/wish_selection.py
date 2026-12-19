@@ -108,7 +108,7 @@ async def _show(callback: CallbackQuery | Message, state: FSMContext, wishes: li
         )
     if selected:
         rows.extend([
-            [_action(ft.BTN_GROUP_SELECTED, token, "folder", safe_page, "list")],
+            [_action(ft.BTN_GROUP_SELECTED, token, "folder", safe_page, "group")],
             [_action(ft.BTN_FIELDS_SELECTED, token, "fields", safe_page, "fields")],
             [_action("Отметить выбранные исполненными", token, "done", safe_page, "done")],
             [_action("Вернуть выбранные в активные", token, "active", safe_page, "refresh")],

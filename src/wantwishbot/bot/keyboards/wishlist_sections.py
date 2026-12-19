@@ -77,7 +77,7 @@ def add_sections_to_wishlist_view(
             _btn(
                 st.BTN_GROUP,
                 SecCD(action="grp", wishlist_id=wishlist_id).pack(),
-                emoji_key="list",
+                emoji_key="group",
             )
         ]
         add_cb = WishlistCD(
