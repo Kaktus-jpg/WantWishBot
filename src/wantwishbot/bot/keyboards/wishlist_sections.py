@@ -260,37 +260,30 @@ def kb_section_view(
                 )
             ]
         )
-    rows.append(
-        [
-            _btn(
-                st.BTN_RENAME,
-                SecCD(
-                    action="ren", wishlist_id=wishlist_id, section_id=section.id
-                ).pack(),
-                emoji_key="edit",
-            )
-        ]
-    )
     if wishes:
         rows.append(
             [
                 _btn(
-                    st.BTN_UNLINK,
+                    st.BTN_SELECT,
                     SecCD(
-                        action="edit", wishlist_id=wishlist_id, section_id=section.id
+                        action="sel_open",
+                        wishlist_id=wishlist_id,
+                        section_id=section.id,
                     ).pack(),
-                    emoji_key="remove",
+                    emoji_key="selected",
                 )
             ]
         )
     rows.append(
         [
             _btn(
-                st.BTN_DELETE,
+                st.BTN_SETTINGS,
                 SecCD(
-                    action="del", wishlist_id=wishlist_id, section_id=section.id
+                    action="settings",
+                    wishlist_id=wishlist_id,
+                    section_id=section.id,
                 ).pack(),
-                emoji_key="delete",
+                emoji_key="settings",
             )
         ]
     )
@@ -313,6 +306,153 @@ def kb_section_view(
             action="open",
             wishlist_id=wishlist_id,
             section_id=section.id,
+            page=page + 1,
+        ).pack(),
+    )
+    if pag:
+        rows.append(pag)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_section_settings(
+    wishlist_id: int, section_id: int, wishes_count: int
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            _btn(
+                st.BTN_RENAME,
+                SecCD(
+                    action="ren", wishlist_id=wishlist_id, section_id=section_id
+                ).pack(),
+                emoji_key="edit",
+            )
+        ]
+    ]
+    if wishes_count:
+        rows.append(
+            [
+                _btn(
+                    st.BTN_UNLINK,
+                    SecCD(
+                        action="edit", wishlist_id=wishlist_id, section_id=section_id
+                    ).pack(),
+                    emoji_key="remove",
+                )
+            ]
+        )
+    rows.append(
+        [
+            _btn(
+                st.BTN_DELETE,
+                SecCD(
+                    action="del", wishlist_id=wishlist_id, section_id=section_id
+                ).pack(),
+                emoji_key="delete",
+            )
+        ]
+    )
+    rows.append(
+        _nav_row(
+            st.BTN_BACK_TO_SECTION,
+            SecCD(
+                action="open", wishlist_id=wishlist_id, section_id=section_id
+            ).pack(),
+        )
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_section_select(
+    wishlist_id: int,
+    section_id: int,
+    wishes: Sequence[Wish],
+    selected_ids: Collection[int],
+    total: int,
+    page: int,
+    total_pages: int,
+    offset: int,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, wish in enumerate(wishes, start=offset + 1):
+        rows.append(
+            [
+                _btn(
+                    f"{idx}. {_short(wish.title)}",
+                    SecCD(
+                        action="sel_tg",
+                        wishlist_id=wishlist_id,
+                        section_id=section_id,
+                        wish_id=wish.id,
+                        page=page,
+                    ).pack(),
+                    emoji_key="selected" if wish.id in selected_ids else "unselected",
+                )
+            ]
+        )
+    bulk_row: list[InlineKeyboardButton] = []
+    if len(selected_ids) < total:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_ALL.format(count=total),
+                SecCD(
+                    action="sel_all",
+                    wishlist_id=wishlist_id,
+                    section_id=section_id,
+                    page=page,
+                ).pack(),
+                emoji_key="selected",
+            )
+        )
+    if selected_ids:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_CLEAR,
+                SecCD(
+                    action="sel_open",
+                    wishlist_id=wishlist_id,
+                    section_id=section_id,
+                ).pack(),
+                emoji_key="cancel",
+            )
+        )
+    if bulk_row:
+        rows.append(bulk_row)
+    if selected_ids:
+        rows.append(
+            [
+                _btn(
+                    st.BTN_REMOVE_SELECTED.format(count=len(selected_ids)),
+                    SecCD(
+                        action="sel_rm",
+                        wishlist_id=wishlist_id,
+                        section_id=section_id,
+                    ).pack(),
+                    style="danger",
+                    emoji_key="remove",
+                )
+            ]
+        )
+    rows.append(
+        _nav_row(
+            st.BTN_BACK_TO_SECTION,
+            SecCD(
+                action="open", wishlist_id=wishlist_id, section_id=section_id
+            ).pack(),
+        )
+    )
+    pag = _pagination_row(
+        page=page,
+        total_pages=total_pages,
+        prev_cb=SecCD(
+            action="sel_pg",
+            wishlist_id=wishlist_id,
+            section_id=section_id,
+            page=page - 1,
+        ).pack(),
+        next_cb=SecCD(
+            action="sel_pg",
+            wishlist_id=wishlist_id,
+            section_id=section_id,
             page=page + 1,
         ).pack(),
     )
@@ -346,12 +486,28 @@ def kb_section_unlink(
                 )
             ]
         )
+    if wishes:
+        rows.append(
+            [
+                _btn(
+                    st.BTN_SELECT,
+                    SecCD(
+                        action="sel_open",
+                        wishlist_id=wishlist_id,
+                        section_id=section.id,
+                    ).pack(),
+                    emoji_key="selected",
+                )
+            ]
+        )
     rows.append(
         [
             _btn(
                 texts.BTN_DONE_REORDER,
                 SecCD(
-                    action="open", wishlist_id=wishlist_id, section_id=section.id
+                    action="settings",
+                    wishlist_id=wishlist_id,
+                    section_id=section.id,
                 ).pack(),
                 style="success",
                 emoji_key="done",

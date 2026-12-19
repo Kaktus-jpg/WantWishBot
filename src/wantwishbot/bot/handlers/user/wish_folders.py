@@ -21,9 +21,11 @@ from wantwishbot.bot.keyboards.wish_folders import (
     kb_cancel,
     kb_choose_folder,
     kb_delete_confirm,
+    kb_folder_select,
     kb_folder_settings,
     kb_folder_unlink,
     kb_folder_view,
+    kb_folder_wl_select,
     kb_folders_list,
     kb_scope_pick,
 )
@@ -129,6 +131,80 @@ async def render_folder_view(
         text = ft.FOLDER_VIEW_EMPTY.format(title=title)
     markup = kb_folder_view(
         folder, items, len(wishes), safe_page, total_pages, offset, wishlist_id
+    )
+    await smart_edit_or_send(target, text, reply_markup=markup)
+
+
+async def render_folder_select(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    folder_id: int,
+    page: int = 1,
+) -> None:
+    folder = await get_folder_by_id(folder_id)
+    if folder is None or folder.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    wishes = await get_folder_wishes(folder.id)
+    data = await state.get_data()
+    stored = data.get("fw_sel", []) if data.get("fw_sel_folder") == folder.id else []
+    valid = {w.id for w in wishes}
+    selected = [wid for wid in stored if wid in valid]
+    await state.update_data(fw_sel_folder=folder.id, fw_sel=selected)
+    items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    text = ft.FOLDER_SELECT_HEADER.format(
+        title=html.escape(folder.title),
+        selected=len(selected),
+        total=len(wishes),
+    )
+    markup = kb_folder_select(
+        folder.id, items, set(selected), len(wishes), safe_page, total_pages, offset
+    )
+    await smart_edit_or_send(target, text, reply_markup=markup)
+
+
+async def render_folder_wl_select(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    folder_id: int,
+    wishlist_id: int,
+    page: int = 1,
+) -> None:
+    folder = await get_folder_by_id(folder_id)
+    if folder is None or folder.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    wishes = await get_folder_wishes(folder.id)
+    data = await state.get_data()
+    same = (
+        data.get("fw_wls_folder") == folder.id
+        and data.get("fw_wls_wl") == wishlist_id
+    )
+    stored = data.get("fw_wls_sel", []) if same else []
+    valid = {w.id for w in wishes}
+    selected = [wid for wid in stored if wid in valid]
+    await state.update_data(
+        fw_wls_folder=folder.id, fw_wls_wl=wishlist_id, fw_wls_sel=selected
+    )
+    items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    text = ft.FOLDER_WL_SELECT_HEADER.format(
+        title=html.escape(folder.title),
+        selected=len(selected),
+        total=len(wishes),
+    )
+    markup = kb_folder_wl_select(
+        folder.id,
+        wishlist_id,
+        items,
+        set(selected),
+        len(wishes),
+        safe_page,
+        total_pages,
+        offset,
     )
     await smart_edit_or_send(target, text, reply_markup=markup)
 
@@ -327,6 +403,163 @@ async def cb_folder_view(
         callback_data.wishlist_id,
     )
     await callback.answer()
+
+
+@router.callback_query(FolderCD.filter(F.action == "sel_open"))
+async def cb_folder_sel_open(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await state.update_data(fw_sel_folder=callback_data.folder_id, fw_sel=[])
+    await render_folder_select(callback, db_user, state, callback_data.folder_id)
+    await callback.answer()
+
+
+@router.callback_query(FolderCD.filter(F.action.in_({"sel_tg", "sel_all", "sel_pg"})))
+async def cb_folder_sel_update(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    folder = await _folder_or_alert(callback, db_user, callback_data.folder_id)
+    if folder is None:
+        return
+    data = await state.get_data()
+    stored = list(data.get("fw_sel", [])) if data.get("fw_sel_folder") == folder.id else []
+    if callback_data.action == "sel_tg":
+        if callback_data.wish_id in stored:
+            stored.remove(callback_data.wish_id)
+        else:
+            stored.append(callback_data.wish_id)
+    elif callback_data.action == "sel_all":
+        stored = [w.id for w in await get_folder_wishes(folder.id)]
+    await state.update_data(fw_sel_folder=folder.id, fw_sel=stored)
+    await render_folder_select(
+        callback, db_user, state, folder.id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(FolderCD.filter(F.action == "sel_rm"))
+async def cb_folder_sel_remove(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    folder = await _folder_or_alert(callback, db_user, callback_data.folder_id)
+    if folder is None:
+        return
+    data = await state.get_data()
+    stored = list(data.get("fw_sel", [])) if data.get("fw_sel_folder") == folder.id else []
+    if not stored:
+        await callback.answer(ft.FOLDER_NOTHING_SELECTED, show_alert=True)
+        return
+    removed = 0
+    for wid in stored:
+        if await remove_wish_from_folder(folder.id, db_user.id, wid):
+            removed += 1
+    await state.update_data(fw_sel=[])
+    await callback.answer(
+        ft.FOLDER_WISHES_REMOVED.format(count=removed), show_alert=True
+    )
+    await render_folder_view(callback, db_user, state, folder.id)
+
+
+@router.callback_query(FolderCD.filter(F.action == "wl_sel_open"))
+async def cb_folder_wl_sel_open(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await state.update_data(
+        fw_wls_folder=callback_data.folder_id,
+        fw_wls_wl=callback_data.wishlist_id,
+        fw_wls_sel=[],
+    )
+    await render_folder_wl_select(
+        callback, db_user, state, callback_data.folder_id, callback_data.wishlist_id
+    )
+    await callback.answer()
+
+
+@router.callback_query(
+    FolderCD.filter(F.action.in_({"wl_sel_tg", "wl_sel_all", "wl_sel_pg"}))
+)
+async def cb_folder_wl_sel_update(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    folder = await _folder_or_alert(callback, db_user, callback_data.folder_id)
+    if folder is None:
+        return
+    data = await state.get_data()
+    same = (
+        data.get("fw_wls_folder") == folder.id
+        and data.get("fw_wls_wl") == callback_data.wishlist_id
+    )
+    stored = list(data.get("fw_wls_sel", [])) if same else []
+    if callback_data.action == "wl_sel_tg":
+        if callback_data.wish_id in stored:
+            stored.remove(callback_data.wish_id)
+        else:
+            stored.append(callback_data.wish_id)
+    elif callback_data.action == "wl_sel_all":
+        stored = [w.id for w in await get_folder_wishes(folder.id)]
+    await state.update_data(
+        fw_wls_folder=folder.id,
+        fw_wls_wl=callback_data.wishlist_id,
+        fw_wls_sel=stored,
+    )
+    await render_folder_wl_select(
+        callback,
+        db_user,
+        state,
+        folder.id,
+        callback_data.wishlist_id,
+        page=callback_data.page,
+    )
+    await callback.answer()
+
+
+@router.callback_query(FolderCD.filter(F.action == "wl_sel_ok"))
+async def cb_folder_wl_sel_ok(
+    callback: CallbackQuery,
+    callback_data: FolderCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    folder = await _folder_or_alert(callback, db_user, callback_data.folder_id)
+    if folder is None:
+        return
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    data = await state.get_data()
+    same = data.get("fw_wls_folder") == folder.id and data.get("fw_wls_wl") == wl.id
+    stored = list(data.get("fw_wls_sel", [])) if same else []
+    if not stored:
+        await callback.answer(ft.FOLDER_NOTHING_SELECTED, show_alert=True)
+        return
+    added = 0
+    for wid in stored:
+        wish = await get_wish_by_id(wid)
+        if wish is not None and wish.owner_id == db_user.id:
+            if await add_wish_to_wishlist(wl.id, wish.id):
+                added += 1
+    await state.update_data(fw_wls_sel=[])
+    await callback.answer(
+        texts.WISHLIST_PICK_ADDED.format(title=wl.title, count=added),
+        show_alert=True,
+    )
+    await render_wishlist_view(callback, db_user, state, wl.id)
 
 
 @router.callback_query(FolderCD.filter(F.action == "settings"))

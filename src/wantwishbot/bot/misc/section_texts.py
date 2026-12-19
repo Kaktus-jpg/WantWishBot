@@ -6,6 +6,9 @@ from wantwishbot.bot.misc import texts
 
 BTN_GROUP = "Сгруппировать в папку"
 BTN_NEW = "Новая папка"
+BTN_SETTINGS = "Настройки папки"
+BTN_SELECT = "Выбрать"
+BTN_REMOVE_SELECTED = "Убрать из папки ({count})"
 BTN_RENAME = "Изменить название"
 BTN_UNLINK = "Убрать желания из папки"
 BTN_DELETE = "Удалить папку"
@@ -48,6 +51,7 @@ ADDED_ALERT = "Добавлено в папку «{title}»: {count}"
 DELETED_ALERT = "Папка «{title}» удалена. Желания остались в вишлисте."
 NOTHING_SELECTED = "Сначала отметьте хотя бы одно желание."
 WISH_UNLINKED = "Желание убрано из папки."
+WISHES_UNLINKED = "Убрано из папки желаний: {count}"
 VIEW_HEADER = (
     f"{texts.em('list')} <b>Папка «{{title}}»</b>\n"
     "Желаний в папке: {count}\n\n"
@@ -56,6 +60,16 @@ VIEW_HEADER = (
 VIEW_EMPTY = (
     f"{texts.em('list')} <b>Папка «{{title}}»</b>\n\n"
     "В этой папке пока нет желаний."
+)
+SETTINGS_HEADER = (
+    f"{texts.em('settings')} <b>Настройки папки «{{title}}»</b>\n\n"
+    "Желаний в папке: {count}\n\n"
+    "Выберите действие:"
+)
+SELECT_HEADER = (
+    f"{texts.em('selected')} <b>Выбор желаний в папке «{{title}}»</b>\n\n"
+    "Отметьте желания, которые нужно убрать из папки. Они вернутся в общий список вишлиста.\n"
+    "Выбрано: <b>{selected}</b> из <b>{total}</b>"
 )
 UNLINK_HEADER = (
     f"{texts.em('remove')} <b>Состав папки «{{title}}»</b>\n\n"

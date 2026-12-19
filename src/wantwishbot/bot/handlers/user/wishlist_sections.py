@@ -19,6 +19,8 @@ from wantwishbot.bot.keyboards.wishlist_sections import (
     SecCD,
     kb_section_choose,
     kb_section_pick,
+    kb_section_select,
+    kb_section_settings,
     kb_section_shared,
     kb_section_unlink,
     kb_section_view,
@@ -144,6 +146,67 @@ async def render_section_view(
     else:
         text = st.VIEW_EMPTY.format(title=title)
     markup = kb_section_view(wl.id, section, items, safe_page, total_pages, offset)
+    await smart_edit_or_send(target, text, reply_markup=markup)
+
+
+async def render_section_settings(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    section_id: int,
+) -> None:
+    section = await get_section_by_id(section_id)
+    wl = await get_wishlist_by_id(section.wishlist_id) if section else None
+    if section is None or wl is None or wl.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    await state.set_state(MenuState.wishlist_view)
+    wishes = await get_section_wishes(section.id)
+    text = st.SETTINGS_HEADER.format(
+        title=html.escape(section.title), count=len(wishes)
+    )
+    await smart_edit_or_send(
+        target,
+        text,
+        reply_markup=kb_section_settings(wl.id, section.id, len(wishes)),
+    )
+
+
+async def render_section_select(
+    target: Message | CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+    section_id: int,
+    page: int = 1,
+) -> None:
+    section = await get_section_by_id(section_id)
+    wl = await get_wishlist_by_id(section.wishlist_id) if section else None
+    if section is None or wl is None or wl.owner_id != db_user.id:
+        await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
+        return
+    wishes = await get_section_wishes(section.id)
+    data = await state.get_data()
+    stored = data.get("ws_rm_sel", []) if data.get("ws_rm_sec") == section.id else []
+    valid = {w.id for w in wishes}
+    selected = [wid for wid in stored if wid in valid]
+    await state.update_data(ws_rm_sec=section.id, ws_rm_sel=selected)
+    items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
+    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    text = st.SELECT_HEADER.format(
+        title=html.escape(section.title),
+        selected=len(selected),
+        total=len(wishes),
+    )
+    markup = kb_section_select(
+        wl.id,
+        section.id,
+        items,
+        set(selected),
+        len(wishes),
+        safe_page,
+        total_pages,
+        offset,
+    )
     await smart_edit_or_send(target, text, reply_markup=markup)
 
 
@@ -354,6 +417,81 @@ async def cb_section_open(
     await callback.answer()
 
 
+@router.callback_query(SecCD.filter(F.action == "settings"))
+async def cb_section_settings(
+    callback: CallbackQuery,
+    callback_data: SecCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await render_section_settings(callback, db_user, state, callback_data.section_id)
+    await callback.answer()
+
+
+@router.callback_query(SecCD.filter(F.action == "sel_open"))
+async def cb_section_sel_open(
+    callback: CallbackQuery,
+    callback_data: SecCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    await state.update_data(ws_rm_sec=callback_data.section_id, ws_rm_sel=[])
+    await render_section_select(callback, db_user, state, callback_data.section_id)
+    await callback.answer()
+
+
+@router.callback_query(SecCD.filter(F.action.in_({"sel_tg", "sel_all", "sel_pg"})))
+async def cb_section_sel_update(
+    callback: CallbackQuery,
+    callback_data: SecCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    section = await _owned_section(callback, db_user, callback_data.section_id)
+    if section is None:
+        return
+    data = await state.get_data()
+    stored = list(data.get("ws_rm_sel", [])) if data.get("ws_rm_sec") == section.id else []
+    if callback_data.action == "sel_tg":
+        if callback_data.wish_id in stored:
+            stored.remove(callback_data.wish_id)
+        else:
+            stored.append(callback_data.wish_id)
+    elif callback_data.action == "sel_all":
+        stored = [w.id for w in await get_section_wishes(section.id)]
+    await state.update_data(ws_rm_sec=section.id, ws_rm_sel=stored)
+    await render_section_select(
+        callback, db_user, state, section.id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(SecCD.filter(F.action == "sel_rm"))
+async def cb_section_sel_remove(
+    callback: CallbackQuery,
+    callback_data: SecCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    section = await _owned_section(callback, db_user, callback_data.section_id)
+    if section is None:
+        return
+    data = await state.get_data()
+    stored = list(data.get("ws_rm_sel", [])) if data.get("ws_rm_sec") == section.id else []
+    if not stored:
+        await callback.answer(st.NOTHING_SELECTED, show_alert=True)
+        return
+    removed = 0
+    for wid in stored:
+        if await remove_wish_from_section(section.id, db_user.id, wid):
+            removed += 1
+    await state.update_data(ws_rm_sel=[])
+    await callback.answer(
+        st.WISHES_UNLINKED.format(count=removed), show_alert=True
+    )
+    await render_section_view(callback, db_user, state, section.id)
+
+
 @router.callback_query(SecCD.filter(F.action == "ren"))
 async def cb_section_rename(
     callback: CallbackQuery,
@@ -372,7 +510,7 @@ async def cb_section_rename(
         reply_markup=kb_back_main(
             texts.BTN_BACK,
             SecCD(
-                action="open",
+                action="settings",
                 wishlist_id=section.wishlist_id,
                 section_id=section.id,
             ).pack(),
@@ -396,7 +534,9 @@ async def process_section_new_title(
             reply_markup=kb_back_main(
                 texts.BTN_BACK,
                 SecCD(
-                    action="open", wishlist_id=wishlist_id, section_id=section_id
+                    action="settings",
+                    wishlist_id=wishlist_id,
+                    section_id=section_id,
                 ).pack(),
             ),
         )
@@ -407,7 +547,7 @@ async def process_section_new_title(
         await message.answer(texts.NOT_FOUND_TEXT)
         return
     await message.answer(st.RENAMED.format(title=html.escape(section.title)))
-    await render_section_view(message, db_user, state, section.id)
+    await render_section_settings(message, db_user, state, section.id)
 
 
 @router.callback_query(SecCD.filter(F.action == "edit"))

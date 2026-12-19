@@ -12,6 +12,8 @@ BTN_DELETE_FOLDER = "Удалить папку"
 BTN_EDIT_FOLDER_WISHES = "Убрать желания из папки"
 BTN_CONFIRM_DELETE_FOLDER = "Да, удалить папку"
 BTN_PICK_FOLDER = "Выбрать всю папку ({count})"
+BTN_SELECT_MODE = "Выбрать"
+BTN_REMOVE_SELECTED = "Убрать из папки ({count})"
 BTN_BACK_TO_FOLDER = "К папке"
 BTN_BACK_TO_FOLDERS = "К папкам"
 BTN_TO_SELECTION = "К выбору желаний"
@@ -48,6 +50,16 @@ FOLDER_EDIT_HEADER = (
     f"{texts.em('remove')} <b>Состав папки «{{title}}»</b>\n\n"
     "Нажмите на желание, чтобы убрать его из папки. Само желание не удалится:"
 )
+FOLDER_SELECT_HEADER = (
+    f"{texts.em('selected')} <b>Выбор желаний в папке «{{title}}»</b>\n\n"
+    "Отметьте желания, которые нужно убрать из папки. Сами желания не удалятся.\n"
+    "Выбрано: <b>{selected}</b> из <b>{total}</b>"
+)
+FOLDER_WL_SELECT_HEADER = (
+    f"{texts.em('selected')} <b>Добавить в вишлист из папки «{{title}}»</b>\n\n"
+    "Отметьте нужные желания и нажмите «Добавить выбранные».\n"
+    "Выбрано: <b>{selected}</b> из <b>{total}</b>"
+)
 FOLDER_ASK_TITLE = (
     f"{texts.em('edit')} <b>Новая папка</b>\n\n"
     "Желаний для добавления: <b>{count}</b>.\n"
@@ -72,6 +84,7 @@ FOLDER_DELETE_WARNING = (
 FOLDER_DELETED = f"{texts.raw_em('delete')} Папка «{{title}}» удалена."
 FOLDER_ADDED_ALERT = "Добавлено в папку «{title}»: {count}"
 FOLDER_WISH_REMOVED = "Желание убрано из папки."
+FOLDER_WISHES_REMOVED = "Убрано из папки желаний: {count}"
 FOLDER_NOTHING_SELECTED = "Сначала отметьте хотя бы одно желание."
 FOLDER_PICKED_ALERT = "Отмечено желаний из папки: {count}"
 WISH_ALREADY_IN_WISHLIST = "Это желание уже есть в этом вишлисте."

@@ -47,38 +47,6 @@ def _wishlist_back(wishlist_id: int) -> str:
     ).pack()
 
 
-def add_group_button_to_wishlist_view(
-    kb: InlineKeyboardMarkup, wishlist_id: int
-) -> InlineKeyboardMarkup:
-    """Добавляет кнопку «Сгруппировать в папку» под кнопкой «Добавить желание» в вишлисте."""
-    from wantwishbot.bot.keyboards.callbacks import WishlistCD
-
-    rows = [list(row) for row in kb.inline_keyboard]
-    group_row = [
-        _btn(
-            ft.BTN_GROUP_IN_WISHLIST,
-            FolderCD(action="wl_group", wishlist_id=wishlist_id).pack(),
-            emoji_key="list",
-        )
-    ]
-    add_wish_cb = WishlistCD(
-        action="add_existing", wishlist_id=wishlist_id, page=1
-    ).pack()
-    idx = next(
-        (
-            i
-            for i, row in enumerate(rows)
-            if any(b.callback_data == add_wish_cb for b in row)
-        ),
-        None,
-    )
-    if idx is None:
-        rows.append(group_row)
-    else:
-        rows.insert(idx + 1, group_row)
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
 def kb_folders_list(
     folders: Sequence[WishFolder],
     page: int,
@@ -162,6 +130,19 @@ def kb_folder_view(
             rows.append(
                 [
                     _btn(
+                        ft.BTN_SELECT_MODE,
+                        FolderCD(
+                            action="wl_sel_open",
+                            folder_id=folder.id,
+                            wishlist_id=wishlist_id,
+                        ).pack(),
+                        emoji_key="selected",
+                    )
+                ]
+            )
+            rows.append(
+                [
+                    _btn(
                         ft.BTN_PICK_FOLDER.format(count=total_wishes),
                         FolderCD(
                             action="pick_folder",
@@ -184,6 +165,16 @@ def kb_folder_view(
                 )
             ]
         )
+        if total_wishes:
+            rows.append(
+                [
+                    _btn(
+                        ft.BTN_SELECT_MODE,
+                        FolderCD(action="sel_open", folder_id=folder.id).pack(),
+                        emoji_key="selected",
+                    )
+                ]
+            )
         rows.append(
             [
                 _btn(
@@ -211,6 +202,180 @@ def kb_folder_view(
         next_cb=FolderCD(
             action="view",
             folder_id=folder.id,
+            wishlist_id=wishlist_id,
+            page=page + 1,
+        ).pack(),
+    )
+    if pag:
+        rows.append(pag)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_folder_select(
+    folder_id: int,
+    wishes: Sequence[Wish],
+    selected_ids: Collection[int],
+    total: int,
+    page: int,
+    total_pages: int,
+    offset: int,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, wish in enumerate(wishes, start=offset + 1):
+        rows.append(
+            [
+                _btn(
+                    f"{idx}. {_short(wish.title)}",
+                    FolderCD(
+                        action="sel_tg",
+                        folder_id=folder_id,
+                        wish_id=wish.id,
+                        page=page,
+                    ).pack(),
+                    emoji_key="selected" if wish.id in selected_ids else "unselected",
+                )
+            ]
+        )
+    bulk_row: list[InlineKeyboardButton] = []
+    if len(selected_ids) < total:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_ALL.format(count=total),
+                FolderCD(action="sel_all", folder_id=folder_id, page=page).pack(),
+                emoji_key="selected",
+            )
+        )
+    if selected_ids:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_CLEAR,
+                FolderCD(action="sel_open", folder_id=folder_id).pack(),
+                emoji_key="cancel",
+            )
+        )
+    if bulk_row:
+        rows.append(bulk_row)
+    if selected_ids:
+        rows.append(
+            [
+                _btn(
+                    ft.BTN_REMOVE_SELECTED.format(count=len(selected_ids)),
+                    FolderCD(action="sel_rm", folder_id=folder_id).pack(),
+                    style="danger",
+                    emoji_key="remove",
+                )
+            ]
+        )
+    rows.append(
+        _nav_row(
+            ft.BTN_BACK_TO_FOLDER, FolderCD(action="view", folder_id=folder_id).pack()
+        )
+    )
+    pag = _pagination_row(
+        page=page,
+        total_pages=total_pages,
+        prev_cb=FolderCD(
+            action="sel_pg", folder_id=folder_id, page=page - 1
+        ).pack(),
+        next_cb=FolderCD(
+            action="sel_pg", folder_id=folder_id, page=page + 1
+        ).pack(),
+    )
+    if pag:
+        rows.append(pag)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def kb_folder_wl_select(
+    folder_id: int,
+    wishlist_id: int,
+    wishes: Sequence[Wish],
+    selected_ids: Collection[int],
+    total: int,
+    page: int,
+    total_pages: int,
+    offset: int,
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, wish in enumerate(wishes, start=offset + 1):
+        rows.append(
+            [
+                _btn(
+                    f"{idx}. {_short(wish.title)}",
+                    FolderCD(
+                        action="wl_sel_tg",
+                        folder_id=folder_id,
+                        wishlist_id=wishlist_id,
+                        wish_id=wish.id,
+                        page=page,
+                    ).pack(),
+                    emoji_key="selected" if wish.id in selected_ids else "unselected",
+                )
+            ]
+        )
+    bulk_row: list[InlineKeyboardButton] = []
+    if len(selected_ids) < total:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_ALL.format(count=total),
+                FolderCD(
+                    action="wl_sel_all",
+                    folder_id=folder_id,
+                    wishlist_id=wishlist_id,
+                    page=page,
+                ).pack(),
+                emoji_key="selected",
+            )
+        )
+    if selected_ids:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_CLEAR,
+                FolderCD(
+                    action="wl_sel_open",
+                    folder_id=folder_id,
+                    wishlist_id=wishlist_id,
+                ).pack(),
+                emoji_key="cancel",
+            )
+        )
+    if bulk_row:
+        rows.append(bulk_row)
+    if selected_ids:
+        rows.append(
+            [
+                _btn(
+                    texts.BTN_PICK_CONFIRM.format(count=len(selected_ids)),
+                    FolderCD(
+                        action="wl_sel_ok",
+                        folder_id=folder_id,
+                        wishlist_id=wishlist_id,
+                    ).pack(),
+                    style="success",
+                    emoji_key="add",
+                )
+            ]
+        )
+    rows.append(
+        _nav_row(
+            ft.BTN_BACK_TO_FOLDER,
+            FolderCD(
+                action="view", folder_id=folder_id, wishlist_id=wishlist_id
+            ).pack(),
+        )
+    )
+    pag = _pagination_row(
+        page=page,
+        total_pages=total_pages,
+        prev_cb=FolderCD(
+            action="wl_sel_pg",
+            folder_id=folder_id,
+            wishlist_id=wishlist_id,
+            page=page - 1,
+        ).pack(),
+        next_cb=FolderCD(
+            action="wl_sel_pg",
+            folder_id=folder_id,
             wishlist_id=wishlist_id,
             page=page + 1,
         ).pack(),
@@ -362,6 +527,16 @@ def kb_folder_unlink(
                         page=page,
                     ).pack(),
                     emoji_key="remove",
+                )
+            ]
+        )
+    if wishes:
+        rows.append(
+            [
+                _btn(
+                    ft.BTN_SELECT_MODE,
+                    FolderCD(action="sel_open", folder_id=folder_id).pack(),
+                    emoji_key="selected",
                 )
             ]
         )
