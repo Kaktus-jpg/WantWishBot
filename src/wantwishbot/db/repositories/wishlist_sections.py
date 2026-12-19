@@ -13,6 +13,7 @@ from wantwishbot.db.models import (
     WishlistSection,
     WishlistSectionItem,
 )
+from wantwishbot.db.repositories._helpers import swap_positions
 
 
 async def _owned_section(session, section_id: int, owner_id: int):
@@ -99,6 +100,36 @@ async def get_sections_with_wishes(
             ).all()
         )
     return [(s, await get_section_wishes(s.id)) for s in sections]
+
+
+async def move_section(
+    wishlist_id: int, owner_id: int, section_id: int, direction: str
+) -> bool:
+    """Сдвигает папку вишлиста вверх или вниз среди других папок."""
+    async with db_engine.async_session() as session:
+        wl = await session.scalar(
+            select(Wishlist).where(
+                and_(Wishlist.id == wishlist_id, Wishlist.owner_id == owner_id)
+            )
+        )
+        if wl is None:
+            return False
+        sections = list(
+            (
+                await session.scalars(
+                    select(WishlistSection)
+                    .where(WishlistSection.wishlist_id == wishlist_id)
+                    .order_by(
+                        WishlistSection.position.asc(), WishlistSection.id.asc()
+                    )
+                )
+            ).all()
+        )
+        idx = next((i for i, s in enumerate(sections) if s.id == section_id), -1)
+        if not swap_positions(sections, idx, direction):
+            return False
+        await session.commit()
+        return True
 
 
 async def rename_section(

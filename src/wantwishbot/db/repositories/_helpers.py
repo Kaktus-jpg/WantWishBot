@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Protocol
+from collections.abc import Callable, Sequence
+from typing import Any, Protocol
 
 
 class HasPosition(Protocol):
@@ -48,5 +48,30 @@ def move_to_position(
     moved = ordered.pop(target_idx)
     ordered.insert(clamped, moved)
     for i, item in enumerate(ordered):
+        item.position = i
+    return True
+
+
+def apply_on_subset(
+    items: Sequence[Any],
+    is_visible: Callable[[Any], bool],
+    operation: Callable[[list[Any]], bool],
+) -> bool:
+    """Применяет перестановку только к видимым элементам.
+
+    Скрытые элементы сохраняют свои места, видимые занимают свободные слоты
+    в новом порядке, после чего позиции нормализуются 0..N-1.
+    """
+    visible = [item for item in items if is_visible(item)]
+    if len(visible) < 2:
+        return False
+    slots = [i for i, item in enumerate(items) if is_visible(item)]
+    if not operation(visible):
+        return False
+    new_visible = sorted(visible, key=lambda item: item.position)
+    result = list(items)
+    for slot, item in zip(slots, new_visible, strict=True):
+        result[slot] = item
+    for i, item in enumerate(result):
         item.position = i
     return True

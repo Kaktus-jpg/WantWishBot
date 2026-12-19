@@ -9,8 +9,14 @@ from wantwishbot.db.models import (
     Wish,
     Wishlist,
     WishlistItem,
+    WishlistSection,
+    WishlistSectionItem,
 )
-from wantwishbot.db.repositories._helpers import move_to_position, swap_positions
+from wantwishbot.db.repositories._helpers import (
+    apply_on_subset,
+    move_to_position,
+    swap_positions,
+)
 
 
 async def create_wishlist(owner_id: int, title: str, is_public: bool = True) -> Wishlist:
@@ -197,6 +203,19 @@ async def remove_wish_from_wishlist(wishlist_id: int, wish_id: int) -> None:
         await session.commit()
 
 
+async def _section_wish_ids(session, wishlist_id: int) -> set[int]:
+    """Желания вишлиста, которые лежат в его папках и не видны в общем списке."""
+    rows = await session.scalars(
+        select(WishlistSectionItem.wish_id)
+        .join(
+            WishlistSection,
+            WishlistSection.id == WishlistSectionItem.section_id,
+        )
+        .where(WishlistSection.wishlist_id == wishlist_id)
+    )
+    return set(rows.all())
+
+
 async def move_wishlist_item(
     wishlist_id: int, wish_id: int, direction: str
 ) -> bool:
@@ -207,8 +226,15 @@ async def move_wishlist_item(
             .order_by(WishlistItem.position.asc(), WishlistItem.id.asc())
         )
         items = list(result.scalars().all())
-        idx = next((i for i, it in enumerate(items) if it.wish_id == wish_id), -1)
-        if not swap_positions(items, idx, direction):
+        hidden = await _section_wish_ids(session, wishlist_id)
+        visible = [it for it in items if it.wish_id not in hidden]
+        idx = next((i for i, it in enumerate(visible) if it.wish_id == wish_id), -1)
+        moved = apply_on_subset(
+            items,
+            lambda it: it.wish_id not in hidden,
+            lambda sub: swap_positions(sub, idx, direction),
+        )
+        if not moved:
             return False
         await session.commit()
         return True
@@ -224,7 +250,15 @@ async def move_wishlist_item_to(
             .order_by(WishlistItem.position.asc(), WishlistItem.id.asc())
         )
         items = list(result.scalars().all())
-        if not move_to_position(items, from_pos_1based - 1, to_pos_1based - 1):
+        hidden = await _section_wish_ids(session, wishlist_id)
+        moved = apply_on_subset(
+            items,
+            lambda it: it.wish_id not in hidden,
+            lambda sub: move_to_position(
+                sub, from_pos_1based - 1, to_pos_1based - 1
+            ),
+        )
+        if not moved:
             return False
         await session.commit()
         return True

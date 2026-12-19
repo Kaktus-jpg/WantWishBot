@@ -29,7 +29,6 @@ from wantwishbot.bot.keyboards.builders import (
     kb_new_wish,
     kb_rename_wishlist,
     kb_wishlist_created,
-    kb_wishlist_reorder,
     kb_wishlist_settings,
     kb_wishlist_view,
     kb_wishlists_list,
@@ -42,6 +41,7 @@ from wantwishbot.bot.keyboards.wishlist_access import (
 )
 from wantwishbot.bot.keyboards.wishlist_choose import kb_choose_wishlist
 from wantwishbot.bot.keyboards.wishlist_pick import kb_pick_existing_wishes_multi
+from wantwishbot.bot.keyboards.wishlist_reorder import kb_wishlist_reorder_full
 from wantwishbot.bot.keyboards.wishlist_sections import add_sections_to_wishlist_view
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
@@ -57,7 +57,10 @@ from wantwishbot.db.repositories.wishlist_access import (
     get_wishlist_viewers,
     toggle_wishlist_user_restriction,
 )
-from wantwishbot.db.repositories.wishlist_sections import get_sections_with_wishes
+from wantwishbot.db.repositories.wishlist_sections import (
+    get_sections_with_wishes,
+    move_section,
+)
 
 router = Router(name="user_wishlists")
 
@@ -67,6 +70,59 @@ _CHOOSE_TEXTS: dict[str, str] = {
     "share": texts.CHOOSE_WISHLIST_SHARE,
     "add_existing": texts.CHOOSE_WISHLIST_PICK,
 }
+
+
+def _ensure_reorder_button(
+    kb: InlineKeyboardMarkup, wishlist_id: int, page: int, sections: list
+) -> InlineKeyboardMarkup:
+    """Показывает «Изменить порядок», если есть что переставлять (в т. ч. папки)."""
+    if not sections:
+        return kb
+    rows = [list(row) for row in kb.inline_keyboard]
+    buttons = [b for row in rows for b in row]
+    if any((b.callback_data or "").startswith("wl:reorder:") for b in buttons):
+        return kb
+    has_wish = any((b.callback_data or "").startswith("wish:view:") for b in buttons)
+    if len(sections) < 2 and not has_wish:
+        return kb
+    reorder_row = [
+        _btn_reorder(wishlist_id, page),
+    ]
+    anchor = next(
+        (
+            i
+            for i, row in enumerate(rows)
+            if any(
+                (b.callback_data or "").startswith("wl:toggle_public_view:")
+                for b in row
+            )
+        ),
+        None,
+    )
+    if anchor is None:
+        anchor = next(
+            (
+                i
+                for i, row in enumerate(rows)
+                if any((b.callback_data or "").startswith("wl:share:") for b in row)
+            ),
+            None,
+        )
+    if anchor is None:
+        rows.append(reorder_row)
+    else:
+        rows.insert(anchor, reorder_row)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _btn_reorder(wishlist_id: int, page: int):
+    from wantwishbot.bot.keyboards.builders import _btn
+
+    return _btn(
+        texts.BTN_REORDER_WISHLIST,
+        WishlistCD(action="reorder", wishlist_id=wishlist_id, page=page).pack(),
+        emoji_key="reorder",
+    )
 
 
 async def render_wishlists_list(
@@ -169,6 +225,7 @@ async def render_wishlist_view(
         is_public=wl.is_public,
         page=safe_page,
     )
+    kb = _ensure_reorder_button(kb, wl.id, safe_page, sections)
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
@@ -253,12 +310,22 @@ async def render_wishlist_reorder(
         return
     await state.set_state(MenuState.wishlist_reorder)
     await state.update_data(reorder_wishlist_id=wl.id)
-    wishes = await get_wishlist_wishes(wl.id)
+    all_wishes = await get_wishlist_wishes(wl.id)
+    sections_data = await get_sections_with_wishes(wl.id)
+    in_sections = {w.id for _, sw in sections_data for w in sw}
+    wishes = [w for w in all_wishes if w.id not in in_sections]
+    sections = [s for s, _ in sections_data]
     page_items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
     text = texts.WISHLIST_REORDER_HEADER.format(title=html.escape(wl.title))
-    kb = kb_wishlist_reorder(
-        wl.id, page_items, len(wishes), safe_page, total_pages, offset
+    kb = kb_wishlist_reorder_full(
+        wl.id,
+        sections,
+        page_items,
+        len(wishes),
+        safe_page,
+        total_pages,
+        offset,
     )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
@@ -599,6 +666,25 @@ async def cb_wishlist_move(
         return
     direction = "up" if callback_data.action == "move_up" else "down"
     await move_wishlist_item(wl.id, callback_data.wish_id, direction)
+    await render_wishlist_reorder(
+        callback, db_user, state, wl.id, page=callback_data.page
+    )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action.in_({"sec_up", "sec_down"})))
+async def cb_wishlist_section_move(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    direction = "up" if callback_data.action == "sec_up" else "down"
+    await move_section(wl.id, db_user.id, callback_data.wish_id, direction)
     await render_wishlist_reorder(
         callback, db_user, state, wl.id, page=callback_data.page
     )
