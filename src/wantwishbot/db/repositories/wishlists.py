@@ -10,7 +10,7 @@ from wantwishbot.db.models import (
     Wishlist,
     WishlistItem,
 )
-from wantwishbot.db.repositories._helpers import swap_positions
+from wantwishbot.db.repositories._helpers import move_to_position, swap_positions
 
 
 async def create_wishlist(owner_id: int, title: str, is_public: bool = True) -> Wishlist:
@@ -54,6 +54,22 @@ async def move_user_wishlist(
         items = list(result.scalars().all())
         idx = next((i for i, wl in enumerate(items) if wl.id == wishlist_id), -1)
         if not swap_positions(items, idx, direction):
+            return False
+        await session.commit()
+        return True
+
+
+async def move_user_wishlist_to(
+    owner_id: int, from_pos_1based: int, to_pos_1based: int
+) -> bool:
+    async with db_engine.async_session() as session:
+        result = await session.execute(
+            select(Wishlist)
+            .where(Wishlist.owner_id == owner_id)
+            .order_by(Wishlist.position.asc(), Wishlist.id.asc())
+        )
+        items = list(result.scalars().all())
+        if not move_to_position(items, from_pos_1based - 1, to_pos_1based - 1):
             return False
         await session.commit()
         return True
@@ -193,6 +209,22 @@ async def move_wishlist_item(
         items = list(result.scalars().all())
         idx = next((i for i, it in enumerate(items) if it.wish_id == wish_id), -1)
         if not swap_positions(items, idx, direction):
+            return False
+        await session.commit()
+        return True
+
+
+async def move_wishlist_item_to(
+    wishlist_id: int, from_pos_1based: int, to_pos_1based: int
+) -> bool:
+    async with db_engine.async_session() as session:
+        result = await session.execute(
+            select(WishlistItem)
+            .where(WishlistItem.wishlist_id == wishlist_id)
+            .order_by(WishlistItem.position.asc(), WishlistItem.id.asc())
+        )
+        items = list(result.scalars().all())
+        if not move_to_position(items, from_pos_1based - 1, to_pos_1based - 1):
             return False
         await session.commit()
         return True
