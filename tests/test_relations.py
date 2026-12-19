@@ -60,8 +60,7 @@ async def test_public_wishlist_visible_only_to_mutual_friends(memory_db) -> None
     bob = await repo.upsert_user(tg_id=20, first_name="Bob")
 
     pub_wl = await repo.create_wishlist(alice.id, "Публичный")
-    await repo.toggle_wishlist_public(pub_wl.id, alice.id)
-    link_wl = await repo.create_wishlist(alice.id, "По ссылке")
+    link_wl = await repo.create_wishlist(alice.id, "По ссылке", is_public=False)
 
     # Односторонняя подписка Bob -> Alice не открывает публичный вишлист
     await repo.follow_user(bob.id, alice.id)

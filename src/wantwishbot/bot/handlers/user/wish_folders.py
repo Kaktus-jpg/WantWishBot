@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 
 from aiogram import F, Router
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
@@ -105,6 +106,11 @@ async def render_folders_list(
     )
     markup = kb_folders_list(items, safe_page, total_pages, offset, wishlist_id)
     await smart_edit_or_send(target, text, reply_markup=markup)
+
+
+@router.message(Command("folders"))
+async def cmd_folders(message: Message, db_user: User, state: FSMContext) -> None:
+    await render_folders_list(message, db_user, state, page=1)
 
 
 async def render_folder_view(
@@ -551,9 +557,12 @@ async def cb_folder_wl_sel_ok(
     added = 0
     for wid in stored:
         wish = await get_wish_by_id(wid)
-        if wish is not None and wish.owner_id == db_user.id:
-            if await add_wish_to_wishlist(wl.id, wish.id):
-                added += 1
+        if (
+            wish is not None
+            and wish.owner_id == db_user.id
+            and await add_wish_to_wishlist(wl.id, wish.id)
+        ):
+            added += 1
     await state.update_data(fw_wls_sel=[])
     await callback.answer(
         texts.WISHLIST_PICK_ADDED.format(title=wl.title, count=added),

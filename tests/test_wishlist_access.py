@@ -18,7 +18,6 @@ from wantwishbot.db.repositories.wishlist_access import (
 from wantwishbot.db.repositories.wishlists import (
     create_wishlist,
     record_shared_access,
-    toggle_wishlist_public,
 )
 
 
@@ -49,7 +48,6 @@ async def test_public_wishlist_restrict_specific_friend(memory_db) -> None:
     await add_mutual_friends(alice.id, carol.id)
 
     wl = await create_wishlist(alice.id, "День рождения")
-    await toggle_wishlist_public(wl.id, alice.id)
 
     viewers = await get_wishlist_viewers(wl.id, alice.id)
     assert {v.user.id for v in viewers} == {bob.id, carol.id}
@@ -78,7 +76,7 @@ async def test_private_wishlist_restrict_link_viewer(memory_db) -> None:
         tg_id=405, first_name="Давид", last_name=None, username="dave"
     )
 
-    wl = await create_wishlist(alice.id, "Секретный")
+    wl = await create_wishlist(alice.id, "Секретный", is_public=False)
     await record_shared_access(dave.id, wl.id)
 
     viewers = await get_wishlist_viewers(wl.id, alice.id)
