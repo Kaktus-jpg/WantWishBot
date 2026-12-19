@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import html
 import re
 
@@ -182,10 +183,15 @@ async def quick_start_entry(
             ],
             [
                 _btn(
+                    "Ничего",
+                    QuickCD(action="dismiss").pack(),
+                    emoji_key="cancel",
+                ),
+                _btn(
                     texts.BTN_MAIN_MENU,
                     MenuCD(action="main").pack(),
                     emoji_key="home",
-                )
+                ),
             ],
         ]
     )
@@ -194,6 +200,15 @@ async def quick_start_entry(
         "Что именно вы отправили?",
         reply_markup=kb,
     )
+
+
+@router.callback_query(QuickCD.filter(F.action == "dismiss"))
+async def cb_qs_dismiss(callback: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    if isinstance(callback.message, Message):
+        with contextlib.suppress(Exception):
+            await callback.message.delete()
+    await callback.answer()
 
 
 @router.callback_query(QuickCD.filter(F.action == "type"))
