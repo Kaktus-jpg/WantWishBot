@@ -162,7 +162,12 @@ async def render_wishlist_view(
         offset,
     )
     kb = add_sections_to_wishlist_view(
-        kb, wl.id, sections, has_wishes=bool(wishes)
+        kb,
+        wl.id,
+        sections,
+        has_wishes=bool(wishes),
+        is_public=wl.is_public,
+        page=safe_page,
     )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
@@ -541,6 +546,28 @@ async def cb_wishlist_toggle_public(
     )
     await callback.answer(msg, show_alert=True)
     await render_wishlist_settings(
+        callback, db_user, state, wl.id, page=callback_data.page
+    )
+
+
+@router.callback_query(WishlistCD.filter(F.action == "toggle_public_view"))
+async def cb_wishlist_toggle_public_view(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await toggle_wishlist_public(callback_data.wishlist_id, db_user.id)
+    if wl is None:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    msg = (
+        texts.WISHLIST_VISIBILITY_CHANGED_PUBLIC
+        if wl.is_public
+        else texts.WISHLIST_VISIBILITY_CHANGED_PRIVATE
+    )
+    await callback.answer(msg, show_alert=True)
+    await render_wishlist_view(
         callback, db_user, state, wl.id, page=callback_data.page
     )
 

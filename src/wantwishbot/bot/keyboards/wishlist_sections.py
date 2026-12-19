@@ -68,6 +68,8 @@ def add_sections_to_wishlist_view(
     wishlist_id: int,
     sections: SectionData,
     has_wishes: bool,
+    is_public: bool = True,
+    page: int = 1,
 ) -> InlineKeyboardMarkup:
     rows = [list(row) for row in kb.inline_keyboard]
     if has_wishes:
@@ -93,6 +95,30 @@ def add_sections_to_wishlist_view(
             rows.append(group_row)
         else:
             rows.insert(idx + 1, group_row)
+
+    vis_row = [
+        _btn(
+            texts.BTN_MAKE_PRIVATE if is_public else texts.BTN_MAKE_PUBLIC,
+            WishlistCD(
+                action="toggle_public_view", wishlist_id=wishlist_id, page=page
+            ).pack(),
+            emoji_key="public" if is_public else "private",
+        )
+    ]
+    share_cb = WishlistCD(action="share", wishlist_id=wishlist_id).pack()
+    share_idx = next(
+        (
+            i
+            for i, row in enumerate(rows)
+            if any(b.callback_data == share_cb for b in row)
+        ),
+        None,
+    )
+    if share_idx is None:
+        rows.append(vis_row)
+    else:
+        rows.insert(share_idx, vis_row)
+
     section_rows = _section_rows(wishlist_id, sections, "open")
     return InlineKeyboardMarkup(inline_keyboard=section_rows + rows)
 

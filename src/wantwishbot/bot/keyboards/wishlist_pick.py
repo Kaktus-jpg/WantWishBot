@@ -48,23 +48,29 @@ def kb_pick_existing_wishes_multi(
             ]
         )
 
-    if total_available:
-        rows.append(
-            [
-                _btn(
-                    texts.BTN_PICK_ALL.format(count=total_available),
-                    WishlistCD(
-                        action="pick_all", wishlist_id=wishlist_id, page=page
-                    ).pack(),
-                ),
-                _btn(
-                    texts.BTN_PICK_CLEAR,
-                    WishlistCD(
-                        action="pick_clear", wishlist_id=wishlist_id, page=page
-                    ).pack(),
-                ),
-            ]
+    bulk_row: list[InlineKeyboardButton] = []
+    if len(selected_ids) < total_available:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_ALL.format(count=total_available),
+                WishlistCD(
+                    action="pick_all", wishlist_id=wishlist_id, page=page
+                ).pack(),
+                emoji_key="selected",
+            )
         )
+    if selected_ids:
+        bulk_row.append(
+            _btn(
+                texts.BTN_PICK_CLEAR,
+                WishlistCD(
+                    action="pick_clear", wishlist_id=wishlist_id, page=page
+                ).pack(),
+                emoji_key="cancel",
+            )
+        )
+    if bulk_row:
+        rows.append(bulk_row)
 
     rows.append(
         [

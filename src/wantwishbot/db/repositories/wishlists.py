@@ -13,7 +13,7 @@ from wantwishbot.db.models import (
 from wantwishbot.db.repositories._helpers import swap_positions
 
 
-async def create_wishlist(owner_id: int, title: str) -> Wishlist:
+async def create_wishlist(owner_id: int, title: str, is_public: bool = True) -> Wishlist:
     async with db_engine.async_session() as session:
         max_pos = await session.scalar(
             select(func.coalesce(func.max(Wishlist.position), -1)).where(
@@ -23,6 +23,7 @@ async def create_wishlist(owner_id: int, title: str) -> Wishlist:
         wl = Wishlist(
             owner_id=owner_id,
             title=title,
+            is_public=is_public,
             position=(max_pos if max_pos is not None else -1) + 1,
         )
         session.add(wl)
