@@ -20,4 +20,4 @@ DATABASE_URL: str = os.getenv(
     "DATABASE_URL", f"sqlite+aiosqlite:///{DEFAULT_DB_PATH.as_posix()}"
 )
 
-ITEMS_PER_PAGE: int = 10
+ITEMS_PER_PAGE: int = 6
