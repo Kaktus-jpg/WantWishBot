@@ -36,13 +36,20 @@ async def cb_broadcast_start(callback: CallbackQuery, state: FSMContext) -> None
 
 
 @router.message(AdminState.waiting_broadcast)
-async def process_broadcast_message(message: Message, state: FSMContext) -> None:
+async def process_broadcast_message(
+    message: Message, state: FSMContext, bot: Bot
+) -> None:
     await state.update_data(
         broadcast_chat_id=message.chat.id,
         broadcast_message_id=message.message_id,
     )
     await state.set_state(AdminState.confirm_broadcast)
     users = await get_all_user_tg_ids()
+    await bot.copy_message(
+        chat_id=message.chat.id,
+        from_chat_id=message.chat.id,
+        message_id=message.message_id,
+    )
     await message.answer(
         texts.ADMIN_BROADCAST_PREVIEW.format(count=len(users)),
         reply_markup=kb_admin_broadcast_confirm(),
