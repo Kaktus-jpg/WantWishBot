@@ -252,6 +252,7 @@ async def render_wishlist_reorder(
         await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
         return
     await state.set_state(MenuState.wishlist_reorder)
+    await state.update_data(reorder_wishlist_id=wl.id)
     wishes = await get_wishlist_wishes(wl.id)
     page_items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
