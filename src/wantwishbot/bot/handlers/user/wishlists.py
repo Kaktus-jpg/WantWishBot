@@ -35,6 +35,7 @@ from wantwishbot.bot.keyboards.builders import (
     kb_wishlists_reorder,
 )
 from wantwishbot.bot.keyboards.callbacks import MenuCD, WishlistCD
+from wantwishbot.bot.keyboards.section_placement import place_sections_after_wishes
 from wantwishbot.bot.keyboards.wishlist_access import (
     add_access_button_to_settings,
     kb_wishlist_access_list,
@@ -60,6 +61,7 @@ from wantwishbot.db.repositories.wishlist_access import (
 from wantwishbot.db.repositories.wishlist_sections import (
     get_sections_with_wishes,
     move_section,
+    toggle_sections_at_end,
 )
 
 router = Router(name="user_wishlists")
@@ -70,6 +72,10 @@ _CHOOSE_TEXTS: dict[str, str] = {
     "share": texts.CHOOSE_WISHLIST_SHARE,
     "add_existing": texts.CHOOSE_WISHLIST_PICK,
 }
+
+_SECTIONS_REORDER_HINT = (
+    "\n\nПапки: отправьте <code>п2 1</code>, чтобы поставить папку №2 на 1-е место."
+)
 
 
 def _ensure_reorder_button(
@@ -225,6 +231,8 @@ async def render_wishlist_view(
         is_public=wl.is_public,
         page=safe_page,
     )
+    if wl.sections_at_end:
+        kb = place_sections_after_wishes(kb, len(sections), len(page_items))
     kb = _ensure_reorder_button(kb, wl.id, safe_page, sections)
     await smart_edit_or_send(target, text, reply_markup=kb)
 
@@ -318,6 +326,8 @@ async def render_wishlist_reorder(
     page_items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
     text = texts.WISHLIST_REORDER_HEADER.format(title=html.escape(wl.title))
+    if len(sections) >= 2:
+        text += _SECTIONS_REORDER_HINT
     kb = kb_wishlist_reorder_full(
         wl.id,
         sections,
@@ -326,6 +336,7 @@ async def render_wishlist_reorder(
         safe_page,
         total_pages,
         offset,
+        sections_at_end=wl.sections_at_end,
     )
     await smart_edit_or_send(target, text, reply_markup=kb)
 
@@ -688,6 +699,22 @@ async def cb_wishlist_section_move(
     await render_wishlist_reorder(
         callback, db_user, state, wl.id, page=callback_data.page
     )
+    await callback.answer()
+
+
+@router.callback_query(WishlistCD.filter(F.action == "sec_pos"))
+async def cb_wishlist_sections_position(
+    callback: CallbackQuery,
+    callback_data: WishlistCD,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    wl = await get_wishlist_by_id(callback_data.wishlist_id)
+    if wl is None or wl.owner_id != db_user.id:
+        await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
+        return
+    await toggle_sections_at_end(wl.id, db_user.id)
+    await render_wishlist_reorder(callback, db_user, state, wl.id, page=1)
     await callback.answer()
 
 
