@@ -18,57 +18,58 @@ def _short(title: str) -> str:
     return title[: _MAX_TITLE_LEN - 1] + "…"
 
 
-def kb_wishlist_reorder_full(
+def _section_rows(
+    wishlist_id: int, sections: Sequence[WishlistSection], page: int
+) -> list[list[InlineKeyboardButton]]:
+    rows: list[list[InlineKeyboardButton]] = []
+    for idx, section in enumerate(sections):
+        row: list[InlineKeyboardButton] = [
+            _btn(
+                f"п{idx + 1}. {_short(section.title)}",
+                MenuCD(action="noop").pack(),
+                emoji_key="group",
+            )
+        ]
+        if idx > 0:
+            row.append(
+                _btn(
+                    "",
+                    WishlistCD(
+                        action="sec_up",
+                        wishlist_id=wishlist_id,
+                        wish_id=section.id,
+                        page=page,
+                    ).pack(),
+                    emoji_key="up",
+                )
+            )
+        if idx < len(sections) - 1:
+            row.append(
+                _btn(
+                    "",
+                    WishlistCD(
+                        action="sec_down",
+                        wishlist_id=wishlist_id,
+                        wish_id=section.id,
+                        page=page,
+                    ).pack(),
+                    emoji_key="down",
+                )
+            )
+        rows.append(row)
+    return rows
+
+
+def _wish_rows(
     wishlist_id: int,
-    sections: Sequence[WishlistSection],
     wishes: Sequence[Wish],
     total_wishes: int,
     page: int,
-    total_pages: int,
     offset: int,
-) -> InlineKeyboardMarkup:
-    """Порядок вишлиста: папки со стрелками и только желания вне папок."""
+) -> list[list[InlineKeyboardButton]]:
     rows: list[list[InlineKeyboardButton]] = []
-
-    if page == 1:
-        for idx, section in enumerate(sections):
-            row: list[InlineKeyboardButton] = [
-                _btn(
-                    _short(section.title),
-                    MenuCD(action="noop").pack(),
-                    emoji_key="group",
-                )
-            ]
-            if idx > 0:
-                row.append(
-                    _btn(
-                        "",
-                        WishlistCD(
-                            action="sec_up",
-                            wishlist_id=wishlist_id,
-                            wish_id=section.id,
-                            page=page,
-                        ).pack(),
-                        emoji_key="up",
-                    )
-                )
-            if idx < len(sections) - 1:
-                row.append(
-                    _btn(
-                        "",
-                        WishlistCD(
-                            action="sec_down",
-                            wishlist_id=wishlist_id,
-                            wish_id=section.id,
-                            page=page,
-                        ).pack(),
-                        emoji_key="down",
-                    )
-                )
-            rows.append(row)
-
     for idx, wish in enumerate(wishes, start=offset):
-        row = [
+        row: list[InlineKeyboardButton] = [
             _btn(
                 f"{idx + 1}. {wish.title}",
                 MenuCD(action="noop").pack(),
@@ -101,6 +102,48 @@ def kb_wishlist_reorder_full(
                 )
             )
         rows.append(row)
+    return rows
+
+
+def kb_wishlist_reorder_full(
+    wishlist_id: int,
+    sections: Sequence[WishlistSection],
+    wishes: Sequence[Wish],
+    total_wishes: int,
+    page: int,
+    total_pages: int,
+    offset: int,
+    sections_at_end: bool = False,
+) -> InlineKeyboardMarkup:
+    """Порядок вишлиста: папки и только желания вне папок.
+
+    Папки показываются там же, где и в обычном виде вишлиста: сверху на первой
+    странице или снизу на последней, если включено «папки в конце».
+    """
+    rows: list[list[InlineKeyboardButton]] = []
+    show_sections = (page == total_pages) if sections_at_end else (page == 1)
+    section_rows = _section_rows(wishlist_id, sections, page) if show_sections else []
+    wish_rows = _wish_rows(wishlist_id, wishes, total_wishes, page, offset)
+
+    if sections_at_end:
+        rows.extend(wish_rows)
+        rows.extend(section_rows)
+    else:
+        rows.extend(section_rows)
+        rows.extend(wish_rows)
+
+    if sections:
+        rows.append(
+            [
+                _btn(
+                    "Папки: в начало" if sections_at_end else "Папки: в конец",
+                    WishlistCD(
+                        action="sec_pos", wishlist_id=wishlist_id, page=page
+                    ).pack(),
+                    emoji_key="reorder",
+                )
+            ]
+        )
 
     rows.append(
         [
