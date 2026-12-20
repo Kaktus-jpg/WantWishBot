@@ -13,7 +13,7 @@ from wantwishbot.db.models import (
     WishlistSection,
     WishlistSectionItem,
 )
-from wantwishbot.db.repositories._helpers import swap_positions
+from wantwishbot.db.repositories._helpers import move_to_position, swap_positions
 
 
 async def _owned_section(session, section_id: int, owner_id: int):
@@ -102,10 +102,56 @@ async def get_sections_with_wishes(
     return [(s, await get_section_wishes(s.id)) for s in sections]
 
 
+async def _ordered_sections(session, wishlist_id: int, owner_id: int):
+    wl = await session.scalar(
+        select(Wishlist).where(
+            and_(Wishlist.id == wishlist_id, Wishlist.owner_id == owner_id)
+        )
+    )
+    if wl is None:
+        return None
+    return list(
+        (
+            await session.scalars(
+                select(WishlistSection)
+                .where(WishlistSection.wishlist_id == wishlist_id)
+                .order_by(WishlistSection.position.asc(), WishlistSection.id.asc())
+            )
+        ).all()
+    )
+
+
 async def move_section(
     wishlist_id: int, owner_id: int, section_id: int, direction: str
 ) -> bool:
     """Сдвигает папку вишлиста вверх или вниз среди других папок."""
+    async with db_engine.async_session() as session:
+        sections = await _ordered_sections(session, wishlist_id, owner_id)
+        if sections is None:
+            return False
+        idx = next((i for i, s in enumerate(sections) if s.id == section_id), -1)
+        if not swap_positions(sections, idx, direction):
+            return False
+        await session.commit()
+        return True
+
+
+async def move_section_to(
+    wishlist_id: int, owner_id: int, from_pos_1based: int, to_pos_1based: int
+) -> bool:
+    """Переносит папку с номера from на номер to (нумерация с 1)."""
+    async with db_engine.async_session() as session:
+        sections = await _ordered_sections(session, wishlist_id, owner_id)
+        if sections is None:
+            return False
+        if not move_to_position(sections, from_pos_1based - 1, to_pos_1based - 1):
+            return False
+        await session.commit()
+        return True
+
+
+async def toggle_sections_at_end(wishlist_id: int, owner_id: int) -> bool | None:
+    """Переключает расположение папок: сверху или в конце вишлиста."""
     async with db_engine.async_session() as session:
         wl = await session.scalar(
             select(Wishlist).where(
@@ -113,23 +159,10 @@ async def move_section(
             )
         )
         if wl is None:
-            return False
-        sections = list(
-            (
-                await session.scalars(
-                    select(WishlistSection)
-                    .where(WishlistSection.wishlist_id == wishlist_id)
-                    .order_by(
-                        WishlistSection.position.asc(), WishlistSection.id.asc()
-                    )
-                )
-            ).all()
-        )
-        idx = next((i for i, s in enumerate(sections) if s.id == section_id), -1)
-        if not swap_positions(sections, idx, direction):
-            return False
+            return None
+        wl.sections_at_end = not wl.sections_at_end
         await session.commit()
-        return True
+        return wl.sections_at_end
 
 
 async def rename_section(
