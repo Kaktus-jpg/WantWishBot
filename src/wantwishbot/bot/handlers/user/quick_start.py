@@ -28,6 +28,7 @@ from wantwishbot.bot.misc import texts
 from wantwishbot.bot.states.user_states import MenuState
 from wantwishbot.bot.utils.helpers import parse_quick_wishes, smart_edit_or_send
 from wantwishbot.db.repositories.wishes import create_wish, create_wishes_bulk
+from wantwishbot.db.repositories.wishlist_sections import move_section_to
 from wantwishbot.db.repositories.wishlists import (
     add_wish_to_wishlist,
     create_wishlist,
@@ -40,6 +41,10 @@ from wantwishbot.db.repositories.wishlists import (
 router = Router(name="user_quick_start")
 
 _REORDER_PAIR_RE = re.compile(r"^\s*(\d+)\s*(?:->|[-:\s]+)\s*(\d+)\s*$")
+_SECTION_PAIR_RE = re.compile(
+    r"^\s*(?:п|папк\w*|f)\s*(\d+)\s*(?:->|[-:\s]+)\s*(\d+)\s*$",
+    re.IGNORECASE,
+)
 
 
 class QuickStartState(StatesGroup):
@@ -131,11 +136,21 @@ async def reorder_wishlist_items_by_number(
     wl_id: int = data.get("reorder_wishlist_id", 0)
     if not wl_id:
         return
-    m = _REORDER_PAIR_RE.match(message.text or "")
+    text = message.text or ""
+    folder_match = _SECTION_PAIR_RE.match(text)
+    if folder_match:
+        src, dst = int(folder_match.group(1)), int(folder_match.group(2))
+        moved = await move_section_to(wl_id, db_user.id, src, dst)
+        if not moved:
+            await message.answer("Не удалось переставить папку: проверьте номера.")
+        await render_wishlist_reorder(message, db_user, state, wl_id, page=1)
+        return
+    m = _REORDER_PAIR_RE.match(text)
     if not m:
         await message.answer(
             "Чтобы переставить желание, отправьте два числа через пробел — "
-            "например <code>5 1</code> (поставить №5 на 1-е место)."
+            "например <code>5 1</code> (поставить №5 на 1-е место).\n"
+            "Для папки добавьте «п» — например <code>п2 1</code>."
         )
         return
     src, dst = int(m.group(1)), int(m.group(2))
