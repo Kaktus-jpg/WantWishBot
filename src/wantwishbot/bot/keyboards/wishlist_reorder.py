@@ -19,10 +19,15 @@ def _short(title: str) -> str:
 
 
 def _section_rows(
-    wishlist_id: int, sections: Sequence[WishlistSection], page: int
+    wishlist_id: int,
+    all_sections: Sequence[WishlistSection],
+    shown: Sequence[WishlistSection],
+    page: int,
 ) -> list[list[InlineKeyboardButton]]:
+    index = {section.id: i for i, section in enumerate(all_sections)}
     rows: list[list[InlineKeyboardButton]] = []
-    for idx, section in enumerate(sections):
+    for section in shown:
+        idx = index[section.id]
         row: list[InlineKeyboardButton] = [
             _btn(
                 f"п{idx + 1}. {_short(section.title)}",
@@ -43,7 +48,7 @@ def _section_rows(
                     emoji_key="up",
                 )
             )
-        if idx < len(sections) - 1:
+        if idx < len(all_sections) - 1:
             row.append(
                 _btn(
                     "",
@@ -114,15 +119,21 @@ def kb_wishlist_reorder_full(
     total_pages: int,
     offset: int,
     sections_at_end: bool = False,
+    page_sections: Sequence[WishlistSection] | None = None,
 ) -> InlineKeyboardMarkup:
     """Порядок вишлиста: папки и только желания вне папок.
 
-    Папки показываются там же, где и в обычном виде вишлиста: сверху на первой
-    странице или снизу на последней, если включено «папки в конце».
+    sections — все папки вишлиста (для сквозной нумерации «п1, п2…»),
+    page_sections — папки, которые показываются на этой странице.
+    Если page_sections не задан, папки показываются на первой (или последней) странице.
     """
     rows: list[list[InlineKeyboardButton]] = []
-    show_sections = (page == total_pages) if sections_at_end else (page == 1)
-    section_rows = _section_rows(wishlist_id, sections, page) if show_sections else []
+    if page_sections is not None:
+        shown: Sequence[WishlistSection] = page_sections
+    else:
+        show_sections = (page == total_pages) if sections_at_end else (page == 1)
+        shown = sections if show_sections else []
+    section_rows = _section_rows(wishlist_id, sections, shown, page)
     wish_rows = _wish_rows(wishlist_id, wishes, total_wishes, page, offset)
 
     if sections_at_end:
