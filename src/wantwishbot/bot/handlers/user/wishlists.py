@@ -339,8 +339,14 @@ async def render_wishlist_reorder(
     in_sections = {w.id for _, sw in sections_data for w in sw}
     wishes = [w for w in all_wishes if w.id not in in_sections]
     sections = [s for s, _ in sections_data]
-    page_items, safe_page, total_pages = paginate(wishes, page, ITEMS_PER_PAGE)
-    offset = (safe_page - 1) * ITEMS_PER_PAGE
+    page_sections, page_items, safe_page, total_pages, offset = split_page(
+        sections,
+        wishes,
+        page,
+        ITEMS_PER_PAGE,
+        wl.sections_every_page,
+        wl.sections_at_end,
+    )
     text = texts.WISHLIST_REORDER_HEADER.format(title=html.escape(wl.title))
     if len(sections) >= 2:
         text += _SECTIONS_REORDER_HINT
@@ -353,6 +359,7 @@ async def render_wishlist_reorder(
         total_pages,
         offset,
         sections_at_end=wl.sections_at_end,
+        page_sections=page_sections,
     )
     if sections:
         kb = add_sections_mode_button(
