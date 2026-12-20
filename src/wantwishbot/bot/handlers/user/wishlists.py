@@ -73,15 +73,28 @@ from wantwishbot.db.repositories.wishlist_sections import (
 
 router = Router(name="user_wishlists")
 
-_CHOOSE_ACTIONS = ("access", "share", "add_existing")
+_CHOOSE_ACTIONS = ("access", "share", "add_existing", "reorder", "view")
 _CHOOSE_TEXTS: dict[str, str] = {
     "access": texts.CHOOSE_WISHLIST_ACCESS,
     "share": texts.CHOOSE_WISHLIST_SHARE,
     "add_existing": texts.CHOOSE_WISHLIST_PICK,
+    "reorder": (
+        f"{texts.em('reorder')} <b>Порядок желаний и папок</b>\n\n"
+        "Выберите вишлист, в котором хотите изменить порядок:"
+    ),
+    "view": (
+        f"{texts.em('group')} <b>Папки в вишлисте</b>\n\n"
+        "Выберите вишлист — внутри него кнопка «Группировать» создаёт папки "
+        "и переносит в них желания:"
+    ),
 }
 
 _SECTIONS_REORDER_HINT = (
     "\n\nПапки: отправьте <code>п2 1</code>, чтобы поставить папку №2 на 1-е место."
+)
+_NEED_TWO_WISHLISTS = (
+    "Для изменения порядка нужно минимум два вишлиста. "
+    "Создать новый можно командой /newwishlist."
 )
 
 
@@ -420,6 +433,26 @@ async def render_pick_existing_wishes(
 @router.message(Command("wishlists"))
 async def cmd_wishlists(message: Message, db_user: User, state: FSMContext) -> None:
     await render_wishlists_list(message, db_user, state, page=1)
+
+
+@router.message(Command("reorder"))
+async def cmd_reorder(message: Message, db_user: User, state: FSMContext) -> None:
+    if len(await get_user_wishlists(db_user.id)) < 2:
+        await message.answer(_NEED_TWO_WISHLISTS)
+        return
+    await render_wishlists_reorder(message, db_user, state, page=1)
+
+
+@router.message(Command("reorderwishes"))
+async def cmd_reorderwishes(
+    message: Message, db_user: User, state: FSMContext
+) -> None:
+    await render_choose_wishlist(message, db_user, state, "reorder", page=1)
+
+
+@router.message(Command("sections"))
+async def cmd_sections(message: Message, db_user: User, state: FSMContext) -> None:
+    await render_choose_wishlist(message, db_user, state, "view", page=1)
 
 
 @router.message(Command("access"))
