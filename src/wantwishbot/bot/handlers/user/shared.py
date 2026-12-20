@@ -20,6 +20,7 @@ from wantwishbot.bot.keyboards.builders import (
     kb_shared_wishlist,
 )
 from wantwishbot.bot.keyboards.callbacks import SharedCD
+from wantwishbot.bot.keyboards.section_placement import place_sections_after_wishes
 from wantwishbot.bot.keyboards.wishlist_sections import add_sections_to_shared_view
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
@@ -96,6 +97,8 @@ async def render_shared_wishlist(
     )
     if sections:
         kb = add_sections_to_shared_view(kb, wl.id, sections, from_friend_id)
+        if wl.sections_at_end:
+            kb = place_sections_after_wishes(kb, len(sections), len(page_items))
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
