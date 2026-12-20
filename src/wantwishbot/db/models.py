@@ -86,6 +86,9 @@ class Wishlist(Base):
     sections_at_end: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
+    sections_every_page: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
