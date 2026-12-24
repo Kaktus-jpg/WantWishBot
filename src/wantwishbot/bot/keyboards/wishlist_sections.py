@@ -255,7 +255,13 @@ def kb_section_view(
             [
                 _btn(
                     f"{idx}. {_short(wish.title)}",
-                    WishCD(action="view", wish_id=wish.id).pack(),
+                    WishCD(
+                        action="view",
+                        wish_id=wish.id,
+                        wishlist_id=wishlist_id,
+                        section_id=section.id,
+                        page=page,
+                    ).pack(),
                     emoji_key="done" if wish.is_fulfilled else "active",
                 )
             ]
@@ -554,8 +560,9 @@ def kb_section_shared(
                         action="view_wish",
                         wishlist_id=wishlist_id,
                         wish_id=wish.id,
-                        page=1,
+                        page=page,
                         from_friend_id=from_friend_id,
+                        section_id=section.id,
                     ).pack(),
                     emoji_key="active",
                 )

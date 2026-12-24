@@ -14,6 +14,7 @@ from wantwishbot.bot.database.requests import (
     is_friend,
     reserve_wish,
 )
+from wantwishbot.bot.keyboards.back_nav import apply_shared_wish_back
 from wantwishbot.bot.keyboards.builders import (
     kb_main_menu,
     kb_shared_wish_detail,
@@ -118,6 +119,7 @@ async def render_shared_wish_detail(
     wish_id: int,
     page: int = 1,
     from_friend_id: int = 0,
+    section_id: int = 0,
 ) -> None:
     if await is_user_restricted_from_wishlist(wishlist_id, db_user.id):
         await smart_edit_or_send(
@@ -149,6 +151,9 @@ async def render_shared_wish_detail(
         viewer_id=db_user.id,
         page=page,
         from_friend_id=from_friend_id,
+    )
+    kb = apply_shared_wish_back(
+        kb, wishlist_id, section_id, page, from_friend_id
     )
     await smart_edit_or_send(
         target, text, reply_markup=kb, photo_file_id=wish.photo_file_id
@@ -188,6 +193,7 @@ async def cb_shared_wish(
         wish_id=callback_data.wish_id,
         page=callback_data.page,
         from_friend_id=callback_data.from_friend_id,
+        section_id=callback_data.section_id,
     )
     await callback.answer()
 
@@ -232,4 +238,5 @@ async def cb_toggle_reserve(
         wish_id=wish.id,
         page=callback_data.page,
         from_friend_id=callback_data.from_friend_id,
+        section_id=callback_data.section_id,
     )

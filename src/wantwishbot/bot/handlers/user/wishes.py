@@ -24,6 +24,7 @@ from wantwishbot.bot.database.requests import (
     update_wish_photo,
 )
 from wantwishbot.bot.handlers.user.wishlists import render_wishlist_view
+from wantwishbot.bot.keyboards.back_nav import apply_wish_back
 from wantwishbot.bot.keyboards.builders import (
     kb_manage_wish_fields,
     kb_new_wish,
@@ -53,6 +54,13 @@ from wantwishbot.bot.utils.helpers import (
 from wantwishbot.services.parsers import normalize_links
 
 router = Router(name="user_wishes")
+
+_WISH_INNER_STATES = {
+    MenuState.wish_view.state,
+    MenuState.wish_fields_menu.state,
+    MenuState.wish_fields_reorder.state,
+    MenuState.wish_manage_fields.state,
+}
 
 
 async def render_wishes_list(
@@ -86,11 +94,33 @@ async def render_wish_detail(
     wish_id: int,
     wishlist_id: int = 0,
     page: int = 1,
+    section_id: int = 0,
+    folder_id: int = 0,
 ) -> None:
     wish = await get_wish_by_id(wish_id)
     if wish is None or wish.owner_id != db_user.id:
         await smart_edit_or_send(target, texts.NOT_FOUND_TEXT)
         return
+    cur_state = await state.get_state()
+    data = await state.get_data()
+    if section_id or folder_id:
+        await state.update_data(
+            wish_back_ctx={
+                "wish_id": wish_id,
+                "section_id": section_id,
+                "folder_id": folder_id,
+                "page": page,
+            }
+        )
+    elif cur_state in _WISH_INNER_STATES:
+        ctx = data.get("wish_back_ctx") or {}
+        if ctx.get("wish_id") == wish_id:
+            section_id = int(ctx.get("section_id", 0))
+            folder_id = int(ctx.get("folder_id", 0))
+            page = int(ctx.get("page", page))
+    else:
+        await state.update_data(wish_back_ctx=None)
+
     await state.set_state(MenuState.wish_view)
     status = (
         texts.WISH_STATUS_FULFILLED if wish.is_fulfilled else texts.WISH_STATUS_ACTIVE
@@ -101,6 +131,7 @@ async def render_wish_detail(
         details_block=format_wish_details(wish),
     )
     kb = kb_wish_detail(wish, wishlist_id=wishlist_id, page=page)
+    kb = apply_wish_back(kb, wishlist_id, section_id, folder_id, page)
     await smart_edit_or_send(
         target, text, reply_markup=kb, photo_file_id=wish.photo_file_id
     )
@@ -276,6 +307,8 @@ async def cb_wish_view(
         wish_id=callback_data.wish_id,
         wishlist_id=callback_data.wishlist_id,
         page=callback_data.page,
+        section_id=callback_data.section_id,
+        folder_id=callback_data.folder_id,
     )
     await callback.answer()
 
@@ -341,7 +374,10 @@ async def process_wish_new_title(
         )
         return
     wish = await rename_wish(wish_id, db_user.id, title)
+    back_ctx = data.get("wish_back_ctx")
     await state.clear()
+    if back_ctx:
+        await state.update_data(wish_back_ctx=back_ctx)
     if wish is None:
         await message.answer(texts.NOT_FOUND_TEXT)
         return
@@ -423,6 +459,8 @@ async def cb_wish_delete(
     db_user: User,
     state: FSMContext,
 ) -> None:
+    data = await state.get_data()
+    ctx = data.get("wish_back_ctx") or {}
     wish = await delete_wish(callback_data.wish_id, db_user.id)
     if wish is None:
         await callback.answer(texts.NOT_FOUND_TEXT, show_alert=True)
@@ -430,7 +468,27 @@ async def cb_wish_delete(
     await callback.answer(
         texts.WISH_DELETED.format(title=wish.title), show_alert=True
     )
-    if callback_data.wishlist_id:
+    if ctx.get("wish_id") == callback_data.wish_id and ctx.get("section_id"):
+        from wantwishbot.bot.handlers.user.wishlist_sections import render_section_view
+
+        await render_section_view(
+            callback,
+            db_user,
+            state,
+            section_id=int(ctx["section_id"]),
+            page=int(ctx.get("page", 1)),
+        )
+    elif ctx.get("wish_id") == callback_data.wish_id and ctx.get("folder_id"):
+        from wantwishbot.bot.handlers.user.wish_folders import render_folder_view
+
+        await render_folder_view(
+            callback,
+            db_user,
+            state,
+            folder_id=int(ctx["folder_id"]),
+            page=int(ctx.get("page", 1)),
+        )
+    elif callback_data.wishlist_id:
         await render_wishlist_view(
             callback, db_user, state, callback_data.wishlist_id, page=1
         )
@@ -477,9 +535,12 @@ async def process_field_name(
         wish_id: int = data["edit_wish_id"]
         wishlist_id: int = data.get("edit_wishlist_id", 0)
         page: int = data.get("edit_page", 1)
+        back_ctx = data.get("wish_back_ctx")
 
         added = await add_wish_fields_bulk(wish_id, db_user.id, quick_fields)
         await state.clear()
+        if back_ctx:
+            await state.update_data(wish_back_ctx=back_ctx)
         await message.answer(texts.WISH_FIELDS_BULK_ADDED.format(count=added))
         await render_wish_fields_menu(
             message,
@@ -524,9 +585,12 @@ async def process_field_value(
     wishlist_id: int = data.get("edit_wishlist_id", 0)
     page: int = data.get("edit_page", 1)
     field_name: str = data["field_name"]
+    back_ctx = data.get("wish_back_ctx")
 
     await add_wish_field(wish_id, db_user.id, field_name, value)
     await state.clear()
+    if back_ctx:
+        await state.update_data(wish_back_ctx=back_ctx)
     await message.answer(texts.WISH_FIELD_ADDED.format(field_name=field_name))
     await render_wish_fields_menu(
         message, db_user, state, wish_id=wish_id, wishlist_id=wishlist_id, page=page
@@ -609,9 +673,13 @@ async def process_wish_photo(
     wish_id: int = data["edit_wish_id"]
     wishlist_id: int = data.get("edit_wishlist_id", 0)
     page: int = data.get("edit_page", 1)
+    back_ctx = data.get("wish_back_ctx")
 
     await update_wish_photo(wish_id, db_user.id, file_id)
     await state.clear()
+    if back_ctx:
+        await state.update_data(wish_back_ctx=back_ctx)
+        await state.set_state(MenuState.wish_view)
     await message.answer(texts.WISH_PHOTO_UPDATED)
     await render_wish_detail(
         message, db_user, state, wish_id=wish_id, wishlist_id=wishlist_id, page=page

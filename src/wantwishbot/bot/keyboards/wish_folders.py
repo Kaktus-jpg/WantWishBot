@@ -115,7 +115,12 @@ def kb_folder_view(
                 wish_id=wish.id,
             ).pack()
         else:
-            wish_cb = WishCD(action="view", wish_id=wish.id).pack()
+            wish_cb = WishCD(
+                action="view",
+                wish_id=wish.id,
+                folder_id=folder.id,
+                page=page,
+            ).pack()
         rows.append(
             [
                 _btn(
