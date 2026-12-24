@@ -22,6 +22,8 @@ class WishCD(CallbackData, prefix="wish"):
     wishlist_id: int = 0
     field_id: int = 0
     page: int = 1
+    section_id: int = 0
+    folder_id: int = 0
 
 
 class FriendCD(CallbackData, prefix="fr"):
@@ -38,6 +40,7 @@ class SharedCD(CallbackData, prefix="sh"):
     wish_id: int = 0
     page: int = 1
     from_friend_id: int = 0
+    section_id: int = 0
 
 
 class AdminCD(CallbackData, prefix="adm"):
