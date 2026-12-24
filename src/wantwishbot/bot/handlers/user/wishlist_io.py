@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from contextlib import suppress
 import html
 import io
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
@@ -18,10 +20,15 @@ from wantwishbot.bot.database.requests import (
     get_wishlist_wishes,
     toggle_wish_fulfilled,
 )
-from wantwishbot.bot.handlers.user.wishlists import render_wishlist_view
+from wantwishbot.bot.handlers.user.start import show_main_menu
+from wantwishbot.bot.handlers.user.wishlists import (
+    render_wishlist_view,
+    render_wishlists_list,
+)
 from wantwishbot.bot.keyboards.wishlist_io import (
     IoCD,
     kb_export_choose_wishlist,
+    kb_export_file_nav,
     kb_export_format,
     kb_import_wait,
 )
@@ -137,8 +144,35 @@ async def cb_export_go(
         await callback.message.answer_document(
             BufferedInputFile(payload, filename=filename),
             caption=f"{texts.em('done')} Экспорт вишлиста <b>{html.escape(wl.title)}</b>",
+            reply_markup=kb_export_file_nav(wl.id),
         )
     await callback.answer("Файл отправлен!")
+
+
+@router.callback_query(IoCD.filter(F.action == "file_back"))
+async def cb_export_file_back(
+    callback: CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    if isinstance(callback.message, Message):
+        with suppress(TelegramBadRequest):
+            await callback.message.edit_reply_markup(reply_markup=None)
+        await render_wishlists_list(callback.message, db_user, state, page=1)
+    await callback.answer()
+
+
+@router.callback_query(IoCD.filter(F.action == "file_main"))
+async def cb_export_file_main(
+    callback: CallbackQuery,
+    db_user: User,
+    state: FSMContext,
+) -> None:
+    if isinstance(callback.message, Message):
+        with suppress(TelegramBadRequest):
+            await callback.message.edit_reply_markup(reply_markup=None)
+        await show_main_menu(callback.message, db_user, state)
+    await callback.answer()
 
 
 @router.callback_query(IoCD.filter(F.action == "imp_ask"))

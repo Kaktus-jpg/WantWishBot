@@ -142,6 +142,25 @@ def kb_export_format(wishlist_id: int) -> InlineKeyboardMarkup:
     )
 
 
+def kb_export_file_nav(wishlist_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                _btn(
+                    texts.BTN_BACK,
+                    IoCD(action="file_back", wishlist_id=wishlist_id).pack(),
+                    emoji_key="back",
+                ),
+                _btn(
+                    texts.BTN_MAIN_MENU,
+                    IoCD(action="file_main").pack(),
+                    emoji_key="home",
+                ),
+            ]
+        ]
+    )
+
+
 def kb_import_wait() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[

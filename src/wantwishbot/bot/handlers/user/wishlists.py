@@ -285,9 +285,13 @@ async def render_wishlist_settings(
         if wl.is_public
         else texts.WISHLIST_VISIBILITY_PRIVATE
     )
-    text = texts.WISHLIST_SETTINGS_HEADER.format(
-        title=html.escape(wl.title),
-        visibility=visibility,
+    created_str = wl.created_at.strftime("%d.%m.%Y %H:%M")
+    text = (
+        texts.WISHLIST_SETTINGS_HEADER.format(
+            title=html.escape(wl.title),
+            visibility=visibility,
+        )
+        + f"\nСоздан: <b>{created_str} UTC</b>"
     )
     kb = add_access_button_to_settings(
         kb_wishlist_settings(wl.id, wl.is_public, page=page),
