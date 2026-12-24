@@ -43,7 +43,7 @@ def _sample() -> ExportedWishlist:
     )
 
 
-@pytest.mark.parametrize("fmt", ["md", "html", "json"])
+@pytest.mark.parametrize("fmt", ["md", "html", "json", "txt"])
 def test_export_import_roundtrip(fmt: str) -> None:
     src = _sample()
     filename, raw = export_wishlist(src, fmt)

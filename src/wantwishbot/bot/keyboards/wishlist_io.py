@@ -114,6 +114,13 @@ def kb_export_format(wishlist_id: int) -> InlineKeyboardMarkup:
             ],
             [
                 _btn(
+                    "Текст (.txt)",
+                    IoCD(action="exp_go", wishlist_id=wishlist_id, fmt="txt").pack(),
+                    emoji_key="list",
+                )
+            ],
+            [
+                _btn(
                     "JSON (.json)",
                     IoCD(action="exp_go", wishlist_id=wishlist_id, fmt="json").pack(),
                     emoji_key="list",

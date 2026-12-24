@@ -16,6 +16,13 @@ _A_TAG_RE = re.compile(
 _MD_HEADING_RE = re.compile(r"^(#{1,3})\s+(.+?)\s*$")
 _MD_WISH_RE = re.compile(r"^[-*]\s+(?:\[([ xX])\]\s+)?(.+?)\s*$")
 _MD_FIELD_RE = re.compile(r"^\s{2,}[-*]\s+([^:]+):\s*(.+?)\s*$")
+_TXT_SECTION_RE = re.compile(r"^\[(.+?)\]\s*$")
+_TXT_WISH_RE = re.compile(
+    r"^(?:\d+[.)]|[-*])\s+(?:(\[Исполнено\]|\[[xX]\])\s+)?(.+?)\s*$",
+    re.IGNORECASE,
+)
+_TXT_FIELD_RE = re.compile(r"^\s{2,}([^:]+):\s*(.+?)\s*$")
+_TXT_LINK_RE = re.compile(r"([^\s(][^()]*?)\s+\((https?://[^\s)]+)\)")
 
 
 @dataclass(slots=True)
@@ -53,6 +60,29 @@ def _html_links_to_md(text: str) -> str:
     return html.unescape(_A_TAG_RE.sub(_repl, text))
 
 
+def _html_links_to_txt(text: str) -> str:
+    def _repl(match: re.Match[str]) -> str:
+        url = html.unescape(match.group(1))
+        label = html.unescape(match.group(2))
+        if label == url:
+            return url
+        return f"{label} ({url})"
+
+    return html.unescape(_A_TAG_RE.sub(_repl, text))
+
+
+def _txt_links_to_html(text: str) -> str:
+    def _repl(match: re.Match[str]) -> str:
+        label = html.escape(match.group(1).strip())
+        url = html.escape(match.group(2).strip(), quote=True)
+        return f'<a href="{url}">{label}</a>'
+
+    converted = _TXT_LINK_RE.sub(_repl, text)
+    if "<a " in converted:
+        return converted
+    return normalize_links(converted)
+
+
 def _safe_filename(title: str, ext: str) -> str:
     cleaned = re.sub(r'[\\/:*?"<>|\r\n]+', "_", title).strip(" ._")
     if not cleaned:
@@ -85,6 +115,31 @@ def export_wishlist_md(data: ExportedWishlist) -> tuple[str, bytes]:
 
     content = "\n".join(lines).rstrip() + "\n"
     return _safe_filename(data.title, "md"), content.encode("utf-8")
+
+
+def export_wishlist_txt(data: ExportedWishlist) -> tuple[str, bytes]:
+    lines: list[str] = [data.title, ""]
+    for sec in data.sections:
+        lines.append(f"[{sec.title}]")
+        for idx, wish in enumerate(sec.wishes, start=1):
+            prefix = "[Исполнено] " if wish.is_fulfilled else ""
+            lines.append(f"{idx}. {prefix}{wish.title}")
+            for fld in wish.fields:
+                lines.append(f"  {fld.name}: {_html_links_to_txt(fld.value)}")
+        lines.append("")
+
+    if data.wishes:
+        if data.sections:
+            lines.append("[Без папки]")
+        for idx, wish in enumerate(data.wishes, start=1):
+            prefix = "[Исполнено] " if wish.is_fulfilled else ""
+            lines.append(f"{idx}. {prefix}{wish.title}")
+            for fld in wish.fields:
+                lines.append(f"  {fld.name}: {_html_links_to_txt(fld.value)}")
+        lines.append("")
+
+    content = "\n".join(lines).rstrip() + "\n"
+    return _safe_filename(data.title, "txt"), content.encode("utf-8")
 
 
 def _render_html_wish(wish: ExportedWish) -> str:
@@ -182,6 +237,8 @@ def export_wishlist(data: ExportedWishlist, fmt: str) -> tuple[str, bytes]:
         return export_wishlist_html(data)
     if fmt == "json":
         return export_wishlist_json(data)
+    if fmt == "txt":
+        return export_wishlist_txt(data)
     return export_wishlist_md(data)
 
 
@@ -353,6 +410,71 @@ def _parse_html(text: str, fallback_title: str) -> ExportedWishlist:
     )
 
 
+def _parse_txt(text: str, fallback_title: str) -> ExportedWishlist:
+    title = ""
+    wishes: list[ExportedWish] = []
+    sections: list[ExportedSection] = []
+    cur_section: ExportedSection | None = None
+    cur_wish: ExportedWish | None = None
+    seen_items = False
+
+    for raw_line in text.splitlines():
+        if not raw_line.strip():
+            continue
+        m_sec = _TXT_SECTION_RE.match(raw_line.strip())
+        if m_sec:
+            sec_title = m_sec.group(1).strip()[:100]
+            if sec_title.lower() == "без папки":
+                cur_section = None
+            else:
+                cur_section = ExportedSection(title=sec_title)
+                sections.append(cur_section)
+            cur_wish = None
+            seen_items = True
+            continue
+
+        m_fld = _TXT_FIELD_RE.match(raw_line)
+        if m_fld and cur_wish is not None:
+            fname = m_fld.group(1).strip()[:100]
+            fval = _txt_links_to_html(m_fld.group(2).strip())[:1000]
+            if fname and fval:
+                cur_wish.fields.append(ExportedField(fname, fval))
+            continue
+
+        m_wish = _TXT_WISH_RE.match(raw_line)
+        if m_wish:
+            done = m_wish.group(1) is not None
+            w_title = m_wish.group(2).strip()[:150]
+            if w_title:
+                cur_wish = ExportedWish(title=w_title, is_fulfilled=done)
+                if cur_section is not None:
+                    cur_section.wishes.append(cur_wish)
+                else:
+                    wishes.append(cur_wish)
+                seen_items = True
+            continue
+
+        if not title and not seen_items:
+            title = raw_line.strip()[:100]
+
+    if not wishes and not sections:
+        quick = parse_quick_wishes(text)
+        for w_title, flds in quick:
+            wishes.append(
+                ExportedWish(
+                    title=w_title[:150],
+                    fields=[ExportedField(n[:100], v[:1000]) for n, v in flds],
+                )
+            )
+        title = fallback_title
+
+    return ExportedWishlist(
+        title=title or fallback_title,
+        wishes=wishes,
+        sections=sections,
+    )
+
+
 def _parse_markdown(text: str, fallback_title: str) -> ExportedWishlist:
     title = ""
     wishes: list[ExportedWish] = []
@@ -423,4 +545,6 @@ def parse_wishlist_file(filename: str, raw_bytes: bytes) -> ExportedWishlist:
         return _parse_json(text, stem)
     if ext in (".html", ".htm") or text.lower().startswith(("<!doctype", "<html")):
         return _parse_html(text, stem)
+    if ext == ".txt":
+        return _parse_txt(text, stem)
     return _parse_markdown(text, stem)
