@@ -49,11 +49,12 @@ from wantwishbot.services.wishlist_io import (
     ExportedWishlist,
     export_wishlist,
     parse_wishlist_file,
+    parse_wishlist_zip,
 )
 
 router = Router(name="user_wishlist_io")
 
-_MAX_IMPORT_BYTES = 2 * 1024 * 1024
+_MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 
 class ImportWishlistState(StatesGroup):
@@ -198,8 +199,9 @@ async def cb_import_ask(
     text = (
         f"{texts.em('add')} <b>Импорт вишлиста</b>\n\n"
         "Отправьте файл в формате <code>.md</code>, <code>.html</code>, "
-        "<code>.json</code> или <code>.txt</code>.\n"
-        "Бот создаст новый вишлист с желаниями, характеристиками и папками."
+        "<code>.json</code>, <code>.txt</code> или <code>.zip</code>-архив "
+        "с несколькими файлами разных форматов.\n"
+        "Бот создаст новые вишлисты с желаниями, характеристиками и папками."
     )
     await smart_edit_or_send(callback, text, reply_markup=kb_import_wait())
     await callback.answer()
@@ -216,7 +218,7 @@ async def process_import_file(
     assert doc is not None
     if doc.file_size and doc.file_size > _MAX_IMPORT_BYTES:
         await message.answer(
-            "Файл слишком большой (максимум 2 МБ).",
+            "Файл слишком большой (максимум 5 МБ).",
             reply_markup=kb_import_wait(),
         )
         return
@@ -224,8 +226,17 @@ async def process_import_file(
     buf = io.BytesIO()
     await bot.download(doc, destination=buf)
     filename = doc.file_name or "wishlist.md"
+    raw = buf.getvalue()
+
     try:
-        parsed = parse_wishlist_file(filename, buf.getvalue())
+        if filename.lower().endswith(".zip"):
+            parsed_list = parse_wishlist_zip(raw)
+        else:
+            single = parse_wishlist_file(filename, raw)
+            has_items = bool(single.wishes) or any(
+                s.wishes for s in single.sections
+            )
+            parsed_list = [single] if has_items else []
     except Exception as exc:
         await message.answer(
             f"Не удалось прочитать файл: {html.escape(str(exc))}",
@@ -233,15 +244,13 @@ async def process_import_file(
         )
         return
 
-    total_wishes = len(parsed.wishes) + sum(len(s.wishes) for s in parsed.sections)
-    if total_wishes == 0:
+    if not parsed_list:
         await message.answer(
             "В файле не найдено ни одного желания.",
             reply_markup=kb_import_wait(),
         )
         return
 
-    wl = await create_wishlist(db_user.id, parsed.title)
     existing_wishes = await get_user_wishes(db_user.id)
     existing_map: dict[
         tuple[str, bool, tuple[tuple[str, str], ...]], int
@@ -254,34 +263,43 @@ async def process_import_file(
         )
         existing_map.setdefault(sig, w.id)
 
+    total_wishes = 0
+    total_sections = 0
     reused_count = 0
+    created_wls = []
 
-    async def _save_wish(item: ExportedWish) -> int:
-        nonlocal reused_count
-        flds = [(f.name, f.value) for f in item.fields]
-        sig = _wish_signature(item.title, item.is_fulfilled, flds)
-        existing_id = existing_map.get(sig)
-        if existing_id is not None:
-            await add_wish_to_wishlist(wl.id, existing_id)
-            reused_count += 1
-            return existing_id
+    for parsed in parsed_list:
+        wl = await create_wishlist(db_user.id, parsed.title)
+        created_wls.append(wl)
 
-        wish = await create_wish(db_user.id, item.title, wishlist_id=wl.id)
-        if flds:
-            await add_wish_fields_bulk(wish.id, db_user.id, flds)
-        if item.is_fulfilled:
-            await toggle_wish_fulfilled(wish.id, db_user.id)
-        existing_map[sig] = wish.id
-        return wish.id
+        async def _save_wish(item: ExportedWish, wl_id: int = wl.id) -> int:
+            nonlocal reused_count, total_wishes
+            total_wishes += 1
+            flds = [(f.name, f.value) for f in item.fields]
+            sig = _wish_signature(item.title, item.is_fulfilled, flds)
+            existing_id = existing_map.get(sig)
+            if existing_id is not None:
+                await add_wish_to_wishlist(wl_id, existing_id)
+                reused_count += 1
+                return existing_id
 
-    for sec in parsed.sections:
-        created_sec = await create_section(wl.id, db_user.id, sec.title)
-        wish_ids = [await _save_wish(w) for w in sec.wishes]
-        if created_sec is not None and wish_ids:
-            await add_wishes_to_section(created_sec.id, db_user.id, wish_ids)
+            wish = await create_wish(db_user.id, item.title, wishlist_id=wl_id)
+            if flds:
+                await add_wish_fields_bulk(wish.id, db_user.id, flds)
+            if item.is_fulfilled:
+                await toggle_wish_fulfilled(wish.id, db_user.id)
+            existing_map[sig] = wish.id
+            return wish.id
 
-    for w in parsed.wishes:
-        await _save_wish(w)
+        for sec in parsed.sections:
+            created_sec = await create_section(wl.id, db_user.id, sec.title)
+            total_sections += 1
+            wish_ids = [await _save_wish(w) for w in sec.wishes]
+            if created_sec is not None and wish_ids:
+                await add_wishes_to_section(created_sec.id, db_user.id, wish_ids)
+
+        for w in parsed.wishes:
+            await _save_wish(w)
 
     await state.clear()
     reused_note = (
@@ -289,17 +307,26 @@ async def process_import_file(
         if reused_count
         else ""
     )
-    await message.answer(
-        f"{texts.em('done')} Вишлист <b>{html.escape(wl.title)}</b> импортирован!\n"
-        f"Желаний: <b>{total_wishes}</b>{reused_note}, "
-        f"папок: <b>{len(parsed.sections)}</b>."
-    )
-    await render_wishlist_view(message, db_user, state, wl.id, page=1)
+    if len(created_wls) == 1:
+        wl = created_wls[0]
+        await message.answer(
+            f"{texts.em('done')} Вишлист <b>{html.escape(wl.title)}</b> импортирован!\n"
+            f"Желаний: <b>{total_wishes}</b>{reused_note}, "
+            f"папок: <b>{total_sections}</b>."
+        )
+        await render_wishlist_view(message, db_user, state, wl.id, page=1)
+    else:
+        await message.answer(
+            f"{texts.em('done')} Импортировано вишлистов: <b>{len(created_wls)}</b>!\n"
+            f"Желаний: <b>{total_wishes}</b>{reused_note}, "
+            f"папок: <b>{total_sections}</b>."
+        )
+        await render_wishlists_list(message, db_user, state, page=1)
 
 
 @router.message(ImportWishlistState.waiting_file)
 async def process_import_invalid(message: Message) -> None:
     await message.answer(
-        "Пожалуйста, отправьте файл документом (.md, .html, .json или .txt).",
+        "Пожалуйста, отправьте файл документом (.md, .html, .json, .txt или .zip).",
         reply_markup=kb_import_wait(),
     )

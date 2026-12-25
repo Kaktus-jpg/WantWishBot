@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import io
+import zipfile
+
 import pytest
 
 from wantwishbot.services.wishlist_io import (
@@ -9,12 +12,13 @@ from wantwishbot.services.wishlist_io import (
     ExportedWishlist,
     export_wishlist,
     parse_wishlist_file,
+    parse_wishlist_zip,
 )
 
 
-def _sample() -> ExportedWishlist:
+def _sample(title: str = "День рождения") -> ExportedWishlist:
     return ExportedWishlist(
-        title="День рождения",
+        title=title,
         sections=[
             ExportedSection(
                 title="Техника",
@@ -61,3 +65,21 @@ def test_export_import_roundtrip(fmt: str) -> None:
     assert 'href="https://ozon.ru"' in parsed.sections[0].wishes[0].fields[1].value
     assert [w.title for w in parsed.wishes] == ["Книга"]
     assert parsed.wishes[0].fields[0].value == "Толкин"
+
+
+def test_zip_import_mixed_formats() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for idx, fmt in enumerate(["md", "html", "json", "txt"], start=1):
+            fname, payload = export_wishlist(_sample(f"Список {idx}"), fmt)
+            zf.writestr(fname, payload)
+        zf.writestr("__MACOSX/._ignored.md", b"# Junk\n- item\n")
+        zf.writestr("photo.png", b"\x89PNG\r\n")
+
+    parsed_list = parse_wishlist_zip(buf.getvalue())
+    assert [wl.title for wl in parsed_list] == [
+        "Список 1",
+        "Список 2",
+        "Список 3",
+        "Список 4",
+    ]

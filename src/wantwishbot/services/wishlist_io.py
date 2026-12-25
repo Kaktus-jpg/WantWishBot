@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 import html
+import io
 import json
 import re
+import zipfile
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 
 from wantwishbot.bot.utils.helpers import parse_quick_wishes
 from wantwishbot.services.parsers import normalize_links
+
+_SUPPORTED_IMPORT_EXTS = {".md", ".markdown", ".html", ".htm", ".json", ".txt"}
+_MAX_ZIP_FILES = 50
+_MAX_ZIP_TOTAL_BYTES = 10 * 1024 * 1024
 
 _A_TAG_RE = re.compile(
     r'<a\s+href="([^"]+)"[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL
@@ -548,3 +554,42 @@ def parse_wishlist_file(filename: str, raw_bytes: bytes) -> ExportedWishlist:
     if ext == ".txt":
         return _parse_txt(text, stem)
     return _parse_markdown(text, stem)
+
+
+def parse_wishlist_zip(raw_bytes: bytes) -> list[ExportedWishlist]:
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw_bytes))
+    except zipfile.BadZipFile as exc:
+        raise ValueError("Некорректный ZIP-архив.") from exc
+
+    results: list[ExportedWishlist] = []
+    total_read = 0
+    processed = 0
+
+    with zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            path = PurePosixPath(info.filename)
+            if any(part == "__MACOSX" or part.startswith(".") for part in path.parts):
+                continue
+            if path.suffix.lower() not in _SUPPORTED_IMPORT_EXTS:
+                continue
+            if processed >= _MAX_ZIP_FILES:
+                break
+            if total_read + info.file_size > _MAX_ZIP_TOTAL_BYTES:
+                raise ValueError("Слишком большой распакованный архив.")
+            data = zf.read(info)
+            total_read += len(data)
+            processed += 1
+            try:
+                parsed = parse_wishlist_file(path.name, data)
+            except Exception:
+                continue
+            has_wishes = bool(parsed.wishes) or any(
+                s.wishes for s in parsed.sections
+            )
+            if has_wishes:
+                results.append(parsed)
+
+    return results
