@@ -15,6 +15,7 @@ from aiogram.utils.chat_action import ChatActionMiddleware
 
 from wantwishbot.bot.handlers import router as root_router
 from wantwishbot.bot.misc import texts
+from wantwishbot.bot.misc.io_texts import IO_COMMANDS_USER
 from wantwishbot.bot.utils.middlewares import UserSyncMiddleware
 from wantwishbot.bot.utils.premium_icons import PremiumIconMiddleware
 from wantwishbot.config import ADMIN_IDS, BOT_TOKEN, DATABASE_URL, REDIS_URL
@@ -36,9 +37,18 @@ def configure_logger() -> None:
     logger.setLevel(logging.INFO)
 
 
+def _all_user_commands() -> list[tuple[str, str]]:
+    base = list(texts.COMMANDS_USER)
+    existing = {cmd for cmd, _ in base}
+    extra = [(cmd, desc) for cmd, desc in IO_COMMANDS_USER if cmd not in existing]
+    anchor = next((i for i, (cmd, _) in enumerate(base) if cmd == "help"), len(base))
+    return base[:anchor] + extra + base[anchor:]
+
+
 async def setup_commands(bot: Bot) -> None:
+    all_user = _all_user_commands()
     user_cmds = [
-        BotCommand(command=cmd, description=desc) for cmd, desc in texts.COMMANDS_USER
+        BotCommand(command=cmd, description=desc) for cmd, desc in all_user
     ]
     await bot.set_my_commands(user_cmds, scope=BotCommandScopeDefault())
 
@@ -92,7 +102,7 @@ async def _run_polling(bot: Bot, storage: BaseStorage) -> None:
         await setup_commands(bot)
         logger.info(
             "Команды зарегистрированы: user=%d, admin=%d (админов: %d)",
-            len(texts.COMMANDS_USER),
+            len(_all_user_commands()),
             len(texts.COMMANDS_ADMIN),
             len(ADMIN_IDS),
         )

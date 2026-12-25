@@ -5,8 +5,9 @@ import io
 import zipfile
 
 from aiogram import F, Router
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
-from aiogram.types import BufferedInputFile, CallbackQuery
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 from wantwishbot.bot.database.models import User
 from wantwishbot.bot.database.requests import (
@@ -40,7 +41,7 @@ router = Router(name="user_wishlist_selection")
 
 
 async def _render_selection(
-    callback: CallbackQuery,
+    target: Message | CallbackQuery,
     db_user: User,
     state: FSMContext,
     page: int = 1,
@@ -49,7 +50,7 @@ async def _render_selection(
     all_wls = await get_user_wishlists(db_user.id)
     if not all_wls:
         await state.update_data(wl_selected=[])
-        await render_wishlists_list(callback, db_user, state, page=1)
+        await render_wishlists_list(target, db_user, state, page=1)
         return
 
     data = await state.get_data()
@@ -69,7 +70,14 @@ async def _render_selection(
     kb = kb_wishlists_select(
         page_items, set(selected), len(all_wls), safe_page, total_pages, offset
     )
-    await smart_edit_or_send(callback, text, reply_markup=kb)
+    await smart_edit_or_send(target, text, reply_markup=kb)
+
+
+@router.message(Command("selectwishlists"))
+async def cmd_selectwishlists(
+    message: Message, db_user: User, state: FSMContext
+) -> None:
+    await _render_selection(message, db_user, state, page=1, reset=True)
 
 
 @router.callback_query(WlSelCD.filter(F.action == "open"))
