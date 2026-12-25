@@ -22,6 +22,7 @@ from wantwishbot.bot.handlers.user.wishlists import (
 from wantwishbot.bot.keyboards.builders import kb_main_menu, kb_share_bot
 from wantwishbot.bot.keyboards.callbacks import MenuCD
 from wantwishbot.bot.misc import texts
+from wantwishbot.bot.misc.io_texts import IO_HELP_SECTION
 from wantwishbot.bot.states.user_states import CreateWishlistState, MenuState
 from wantwishbot.bot.utils.helpers import smart_edit_or_send
 from wantwishbot.db.repositories.wishlist_access import (
@@ -104,7 +105,9 @@ async def cmd_start(
 
 @router.message(Command("help"))
 async def cmd_help(message: Message) -> None:
-    await message.answer(texts.HELP_TEXT, reply_markup=kb_main_menu())
+    await message.answer(
+        texts.HELP_TEXT + IO_HELP_SECTION, reply_markup=kb_main_menu()
+    )
 
 
 @router.message(Command("cancel"))

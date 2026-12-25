@@ -6,6 +6,7 @@ import io
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
@@ -56,6 +57,14 @@ router = Router(name="user_wishlist_io")
 
 _MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
+_IMPORT_ASK_TEXT = (
+    f"{texts.em('add')} <b>Импорт вишлиста</b>\n\n"
+    "Отправьте файл в формате <code>.md</code>, <code>.html</code>, "
+    "<code>.json</code>, <code>.txt</code> или <code>.zip</code>-архив "
+    "с несколькими файлами разных форматов.\n"
+    "Бот создаст новые вишлисты с желаниями, характеристиками и папками."
+)
+
 
 class ImportWishlistState(StatesGroup):
     waiting_file = State()
@@ -73,32 +82,53 @@ def _wish_signature(
     )
 
 
-@router.callback_query(IoCD.filter(F.action == "exp_pick"))
-async def cb_export_pick(
-    callback: CallbackQuery,
-    callback_data: IoCD,
+async def _open_export_pick(
+    target: Message | CallbackQuery,
     db_user: User,
-) -> None:
+    page: int = 1,
+) -> bool:
     wls = await get_user_wishlists(db_user.id)
     if not wls:
-        await callback.answer("У вас пока нет вишлистов.", show_alert=True)
-        return
-    page_items, safe_page, total_pages = paginate(
-        wls, callback_data.page, ITEMS_PER_PAGE
-    )
+        if isinstance(target, CallbackQuery):
+            await target.answer("У вас пока нет вишлистов.", show_alert=True)
+        else:
+            await target.answer("У вас пока нет вишлистов.")
+        return False
+    page_items, safe_page, total_pages = paginate(wls, page, ITEMS_PER_PAGE)
     offset = (safe_page - 1) * ITEMS_PER_PAGE
     text = (
         f"{texts.em('share')} <b>Экспорт вишлиста</b>\n\n"
         "Выберите вишлист, который хотите выгрузить в файл:"
     )
     await smart_edit_or_send(
-        callback,
+        target,
         text,
         reply_markup=kb_export_choose_wishlist(
             page_items, safe_page, total_pages, offset
         ),
     )
-    await callback.answer()
+    return True
+
+
+@router.message(Command("export"))
+async def cmd_export(message: Message, db_user: User) -> None:
+    await _open_export_pick(message, db_user, page=1)
+
+
+@router.message(Command("import"))
+async def cmd_import(message: Message, state: FSMContext) -> None:
+    await state.set_state(ImportWishlistState.waiting_file)
+    await message.answer(_IMPORT_ASK_TEXT, reply_markup=kb_import_wait())
+
+
+@router.callback_query(IoCD.filter(F.action == "exp_pick"))
+async def cb_export_pick(
+    callback: CallbackQuery,
+    callback_data: IoCD,
+    db_user: User,
+) -> None:
+    if await _open_export_pick(callback, db_user, page=callback_data.page):
+        await callback.answer()
 
 
 @router.callback_query(IoCD.filter(F.action == "exp_fmt"))
@@ -196,14 +226,7 @@ async def cb_import_ask(
     state: FSMContext,
 ) -> None:
     await state.set_state(ImportWishlistState.waiting_file)
-    text = (
-        f"{texts.em('add')} <b>Импорт вишлиста</b>\n\n"
-        "Отправьте файл в формате <code>.md</code>, <code>.html</code>, "
-        "<code>.json</code>, <code>.txt</code> или <code>.zip</code>-архив "
-        "с несколькими файлами разных форматов.\n"
-        "Бот создаст новые вишлисты с желаниями, характеристиками и папками."
-    )
-    await smart_edit_or_send(callback, text, reply_markup=kb_import_wait())
+    await smart_edit_or_send(callback, _IMPORT_ASK_TEXT, reply_markup=kb_import_wait())
     await callback.answer()
 
 
