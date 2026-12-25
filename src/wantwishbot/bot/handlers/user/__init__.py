@@ -15,6 +15,9 @@ from wantwishbot.bot.handlers.user.wishlist_io import router as wishlist_io_rout
 from wantwishbot.bot.handlers.user.wishlist_sections import (
     router as wishlist_sections_router,
 )
+from wantwishbot.bot.handlers.user.wishlist_selection import (
+    router as wishlist_selection_router,
+)
 from wantwishbot.bot.handlers.user.wishlists import router as wishlists_router
 
 router = Router(name="user")
@@ -23,6 +26,7 @@ router.include_router(wishes_bulk_router)
 router.include_router(wish_folders_router)
 router.include_router(wish_selection_router)
 router.include_router(wishlist_sections_router)
+router.include_router(wishlist_selection_router)
 router.include_router(wishlist_io_router)
 router.include_router(wishlists_router)
 router.include_router(wishes_router)

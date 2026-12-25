@@ -45,6 +45,9 @@ from wantwishbot.bot.keyboards.wishlist_io import add_io_buttons_to_wishlists
 from wantwishbot.bot.keyboards.wishlist_pick import kb_pick_existing_wishes_multi
 from wantwishbot.bot.keyboards.wishlist_reorder import kb_wishlist_reorder_full
 from wantwishbot.bot.keyboards.wishlist_sections import add_sections_to_wishlist_view
+from wantwishbot.bot.keyboards.wishlist_selection import (
+    add_select_button_to_wishlists,
+)
 from wantwishbot.bot.misc import texts
 from wantwishbot.bot.misc.settings import ITEMS_PER_PAGE
 from wantwishbot.bot.states.user_states import (
@@ -171,6 +174,8 @@ async def render_wishlists_list(
         text = texts.WISHLISTS_EMPTY
     kb = kb_wishlists_list(page_items, len(all_wls), safe_page, total_pages, offset)
     kb = add_io_buttons_to_wishlists(kb, has_wishlists=bool(all_wls))
+    if all_wls:
+        kb = add_select_button_to_wishlists(kb, page=safe_page)
     await smart_edit_or_send(target, text, reply_markup=kb)
 
 
