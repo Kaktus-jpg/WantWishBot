@@ -13,8 +13,10 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 from wantwishbot.bot.database.models import User
 from wantwishbot.bot.database.requests import (
     add_wish_fields_bulk,
+    add_wish_to_wishlist,
     create_wish,
     create_wishlist,
+    get_user_wishes,
     get_user_wishlists,
     get_wishlist_by_id,
     get_wishlist_wishes,
@@ -56,6 +58,18 @@ _MAX_IMPORT_BYTES = 2 * 1024 * 1024
 
 class ImportWishlistState(StatesGroup):
     waiting_file = State()
+
+
+def _wish_signature(
+    title: str,
+    is_fulfilled: bool,
+    fields: list[tuple[str, str]],
+) -> tuple[str, bool, tuple[tuple[str, str], ...]]:
+    return (
+        title.strip(),
+        bool(is_fulfilled),
+        tuple((n.strip(), v.strip()) for n, v in fields),
+    )
 
 
 @router.callback_query(IoCD.filter(F.action == "exp_pick"))
@@ -228,17 +242,36 @@ async def process_import_file(
         return
 
     wl = await create_wishlist(db_user.id, parsed.title)
+    existing_wishes = await get_user_wishes(db_user.id)
+    existing_map: dict[
+        tuple[str, bool, tuple[tuple[str, str], ...]], int
+    ] = {}
+    for w in existing_wishes:
+        sig = _wish_signature(
+            w.title,
+            w.is_fulfilled,
+            [(f.name, f.value) for f in w.fields],
+        )
+        existing_map.setdefault(sig, w.id)
+
+    reused_count = 0
 
     async def _save_wish(item: ExportedWish) -> int:
+        nonlocal reused_count
+        flds = [(f.name, f.value) for f in item.fields]
+        sig = _wish_signature(item.title, item.is_fulfilled, flds)
+        existing_id = existing_map.get(sig)
+        if existing_id is not None:
+            await add_wish_to_wishlist(wl.id, existing_id)
+            reused_count += 1
+            return existing_id
+
         wish = await create_wish(db_user.id, item.title, wishlist_id=wl.id)
-        if item.fields:
-            await add_wish_fields_bulk(
-                wish.id,
-                db_user.id,
-                [(f.name, f.value) for f in item.fields],
-            )
+        if flds:
+            await add_wish_fields_bulk(wish.id, db_user.id, flds)
         if item.is_fulfilled:
             await toggle_wish_fulfilled(wish.id, db_user.id)
+        existing_map[sig] = wish.id
         return wish.id
 
     for sec in parsed.sections:
@@ -251,9 +284,15 @@ async def process_import_file(
         await _save_wish(w)
 
     await state.clear()
+    reused_note = (
+        f" (из них переиспользовано существующих: <b>{reused_count}</b>)"
+        if reused_count
+        else ""
+    )
     await message.answer(
         f"{texts.em('done')} Вишлист <b>{html.escape(wl.title)}</b> импортирован!\n"
-        f"Желаний: <b>{total_wishes}</b>, папок: <b>{len(parsed.sections)}</b>."
+        f"Желаний: <b>{total_wishes}</b>{reused_note}, "
+        f"папок: <b>{len(parsed.sections)}</b>."
     )
     await render_wishlist_view(message, db_user, state, wl.id, page=1)
 
